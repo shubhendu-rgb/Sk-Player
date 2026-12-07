@@ -1,0 +1,42 @@
+package com.example.core.db
+
+import android.content.Context
+import androidx.room.Database
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+
+@Database(
+    entities = [Playlist::class, PlaylistItem::class, HiddenVideo::class, Recent::class, Label::class, SavedStream::class, VideoEntity::class],
+    version = 2,
+    exportSchema = false
+)
+abstract class AppDb : RoomDatabase() {
+    abstract fun dao(): LibraryDao
+
+    companion object {
+        /** Adds the video index. Playlists, history and everything else are kept as they are. */
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `video` (`mediaId` INTEGER NOT NULL, `uri` TEXT NOT NULL, `path` TEXT NOT NULL, " +
+                        "`name` TEXT NOT NULL, `durationMs` INTEGER NOT NULL, `sizeBytes` INTEGER NOT NULL, `mime` TEXT NOT NULL, " +
+                        "`addedMs` INTEGER NOT NULL, `modifiedSec` INTEGER NOT NULL, PRIMARY KEY(`mediaId`))"
+                )
+            }
+        }
+
+        fun create(context: Context): AppDb =
+            Room.databaseBuilder(context.applicationContext, AppDb::class.java, "sk_player.db")
+                .addMigrations(MIGRATION_1_2)
+                .addCallback(object : RoomDatabase.Callback() {
+                    // The old built-in "TV" playlist is gone. Remove it (and its items) from phones that already have it.
+                    override fun onOpen(db: SupportSQLiteDatabase) {
+                        db.execSQL("DELETE FROM playlist_item WHERE playlistId IN (SELECT id FROM playlist WHERE kind = 1)")
+                        db.execSQL("DELETE FROM playlist WHERE kind = 1")
+                    }
+                })
+                .build()
+    }
+}

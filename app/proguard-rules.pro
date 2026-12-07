@@ -19,3 +19,20 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+-keep class com.example.data.repository.** { *; }
+-keep class com.example.ui.viewmodel.** { *; }
+
+# Gson reads these by field name (backup file) and Room maps them by column name
+-keep class com.example.core.** { *; }
+-keep class androidx.media3.** { *; }
+-dontwarn androidx.media3.**
+
+# NewPipe Extractor (YouTube links)
+-keep class org.schabi.newpipe.extractor.** { *; }
+-keep class org.mozilla.javascript.** { *; }
+-keep class org.mozilla.classfile.ClassFileWriter
+-dontwarn org.mozilla.javascript.tools.**
+-dontwarn javax.script.**
+-dontwarn jdk.dynalink.**
+-dontwarn java.beans.**
+-dontwarn okhttp3.internal.platform.**

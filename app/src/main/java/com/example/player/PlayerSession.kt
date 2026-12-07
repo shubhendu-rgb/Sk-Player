@@ -1,0 +1,518 @@
+package com.example.player
+
+import android.app.Activity
+import android.content.Context
+import android.content.pm.ActivityInfo
+import android.media.AudioManager
+import android.os.Handler
+import android.os.Looper
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.media3.common.C
+import androidx.media3.common.MimeTypes
+import androidx.media3.datasource.HttpDataSource
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.Tracks
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.text.CueGroup
+import androidx.media3.common.VideoSize
+import androidx.media3.ui.AspectRatioFrameLayout
+import com.example.core.PlayItem
+import com.example.core.settings.SettingsStore
+import com.example.core.youtube.YoutubeResolver
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+enum class Panel { NONE, MORE, SPEED, EFFECTS, TRACKS, SUBTITLES, FILTERS, QUALITY }
+
+class TrackOption(val type: Int, val groupIndex: Int, val trackIndex: Int, val label: String, val detail: String, val selected: Boolean)
+
+/** Short text bubble shown in the middle of the screen (brightness, volume, speed, seek). */
+class Hud(val text: String, val id: Long = System.nanoTime())
+
+/**
+ * Everything about one open player: ExoPlayer, audio effects, scrub preview and all UI state.
+ * Created when the player opens and fully released when it closes, so nothing runs in the background.
+ */
+@Stable
+class PlayerSession(
+    val activity: Activity,
+    val settings: SettingsStore,
+    scope: CoroutineScope,
+) {
+    private val appContext: Context = activity.applicationContext
+    val engine = PlayerEngine(appContext)
+    val player get() = engine.player
+    val fx = AudioFx()
+    private val audio = appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private val main = Handler(Looper.getMainLooper())
+
+    // ---- state read by the UI ----
+    var item by mutableStateOf<PlayItem?>(null); private set
+    var isPlaying by mutableStateOf(false); private set
+    var isBuffering by mutableStateOf(false); private set
+    var ended by mutableStateOf(false); private set
+    var error by mutableStateOf<String?>(null); private set
+    var positionMs by mutableLongStateOf(0L); private set
+    var durationMs by mutableLongStateOf(0L); private set
+    var bufferedMs by mutableLongStateOf(0L); private set
+    var videoWidth by mutableIntStateOf(0); private set
+    var videoHeight by mutableIntStateOf(0); private set
+
+    var controlsVisible by mutableStateOf(true)
+    var locked by mutableStateOf(false)
+    var panel by mutableStateOf(Panel.NONE)
+    var hud by mutableStateOf<Hud?>(null); private set
+    var inPip by mutableStateOf(false)
+
+    private var _speed by mutableFloatStateOf(1f)
+    val speed get() = _speed
+    private var _resizeMode by mutableIntStateOf(settings.current.resizeMode)
+    val resizeMode get() = _resizeMode
+    var brightness by mutableFloatStateOf(-1f); private set     // -1 = system default
+    var volume by mutableFloatStateOf(0f); private set         // 0f..2f, above 1f is boosted
+    var holdSpeedActive by mutableStateOf(false); private set
+
+    private var _quality by mutableStateOf(VideoQuality.AUTO)
+    val quality get() = _quality
+    private var _codec by mutableStateOf(VideoCodec.H264)
+    val codec get() = _codec
+
+    var audioTracks by mutableStateOf<List<TrackOption>>(emptyList()); private set
+    var textTracks by mutableStateOf<List<TrackOption>>(emptyList()); private set
+    var videoTracks by mutableStateOf<List<TrackOption>>(emptyList()); private set
+
+    // subtitles: only a later delay is possible because cues arrive live at their presentation time
+    var subtitleDelayMs by mutableLongStateOf(0L); private set
+    var subtitleOffsetPx by mutableFloatStateOf(0f); private set
+    var cues by mutableStateOf<CueGroup?>(null); private set
+    /** File name of the subtitle the user added to this video, or null. */
+    var customSubName by mutableStateOf<String?>(null); private set
+    private var pendingCustomSubSelect = false
+
+    // scrubbing
+    var scrubbing by mutableStateOf(false); private set
+    var scrubPositionMs by mutableLongStateOf(0L); private set
+    var scrubPreview: ScrubPreview? = null; private set
+
+    private var orientationAppliedFor: String? = null
+    private var wasPlayingBeforeScrub = false
+    private var speedBeforeHold = 1f
+    private val originalOrientation = activity.requestedOrientation
+    var onEndedCallback: (() -> Boolean)? = null
+    var onPreviousCallback: (() -> Unit)? = null
+    var onNextCallback: (() -> Unit)? = null
+    var hasPrevious by mutableStateOf(false)
+    var hasNext by mutableStateOf(false)
+    private val coroutineScope = scope
+
+    private val listener = object : Player.Listener {
+        override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing; PlayerNotifications.update(this@PlayerSession); PipHelper.update(this@PlayerSession) }
+        override fun onPlaybackStateChanged(state: Int) {
+            isBuffering = state == Player.STATE_BUFFERING
+            if (state == Player.STATE_READY) durationMs = player.duration.coerceAtLeast(0L)
+            if (state == Player.STATE_ENDED) {
+                ended = true
+                val moved = onEndedCallback?.invoke() ?: false
+                if (!moved) { controlsVisible = true }
+            }
+        }
+        override fun onVideoSizeChanged(size: VideoSize) {
+            videoWidth = size.width; videoHeight = size.height
+            // match the video's shape once per video, so a manual rotate is not undone later
+            if (orientationAppliedFor != item?.id) { orientationAppliedFor = item?.id; applyOrientation() }
+            PipHelper.update(this@PlayerSession)
+        }
+        override fun onTracksChanged(tracks: Tracks) { readTracks(tracks) }
+        override fun onPlayerError(e: PlaybackException) { handleError(e) }
+        override fun onAudioSessionIdChanged(audioSessionId: Int) { fx.attach(audioSessionId, settings.current) }
+        override fun onCues(cueGroup: CueGroup) {
+            val delay = subtitleDelayMs
+            if (delay <= 0L) cues = cueGroup else main.postDelayed({ cues = cueGroup }, delay)
+        }
+    }
+
+    init {
+        player.addListener(listener)
+        volume = currentSystemVolume()
+        engine.applyQuality(quality, codec, settings.current.subtitlesOn)
+        fx.attach(player.audioSessionId, settings.current)
+        PlayerHost.session = this
+        PlayerNotifications.start(this)
+    }
+
+    fun load(newItem: PlayItem, startMs: Long) {
+        item = newItem
+        scrubPreview?.release()
+        scrubPreview = ScrubPreview(appContext, newItem.uri, coroutineScope)
+        orientationAppliedFor = null
+        ended = false; error = null; positionMs = startMs; durationMs = newItem.durationMs
+        cues = null
+        ytJob?.cancel(); yt = null; ytStage = 0; formatRetry = 0
+        val isYt = YoutubeResolver.isYoutubeUrl(newItem.uri)
+        customSubName = if (isYt) null else CustomSubtitles.nameFor(appContext, newItem.uri)
+        pendingCustomSubSelect = customSubName != null
+        if (isYt) resolveYoutube(newItem, startMs)
+        else engine.open(newItem, startMs, subtitle = CustomSubtitles.forVideo(appContext, newItem.uri))
+        if (startMs > 5_000) showHud("Resumed from ${com.example.core.formatDuration(startMs)}")
+        if (speed != 1f) player.setPlaybackSpeed(speed)
+        PlayerNotifications.update(this)
+    }
+
+    fun retry() { item?.let { load(it, positionMs) } }
+
+    // ---- YouTube links (personal use): resolve the page link to stream addresses, then play them ----
+    private var yt: YoutubeResolver.Resolved? = null
+    private var ytJob: Job? = null
+    private var ytStage = 0       // 0 = separate video + audio, 1 = one combined stream (fallback)
+    private var formatRetry = 0   // plain links without an extension: retry as HLS, then DASH
+
+    private fun resolveYoutube(page: PlayItem, startMs: Long) {
+        player.stop()
+        isBuffering = true
+        ytJob = coroutineScope.launch {
+            YoutubeResolver.resolve(page.uri)
+                .onSuccess { r ->
+                    yt = r
+                    item = page.copy(title = r.title.ifBlank { page.title }, durationMs = r.durationMs, isLive = r.isLive)
+                    durationMs = r.durationMs
+                    PlayerNotifications.update(this@PlayerSession)
+                    playYoutube(startMs)
+                }
+                .onFailure { isBuffering = false; error = YoutubeResolver.explain(it) }
+        }
+    }
+
+    private fun youtubeHeightCap(): Int = when (_quality) {
+        VideoQuality.AUTO -> if (engine.lowRam) 720 else 1080   // easier on slow phones
+        else -> _quality.maxHeight
+    }
+
+    private fun playYoutube(startMs: Long) {
+        val r = yt ?: return
+        val current = item ?: return
+        error = null
+        if (r.isLive) {
+            val hls = r.hlsUrl ?: run { error = "This live stream has no playable address"; return }
+            engine.open(current.copy(uri = hls), 0, MimeTypes.APPLICATION_M3U8)
+            return
+        }
+        val pick = r.pick(youtubeHeightCap(), adaptive = ytStage == 0)
+        if (pick == null) { error = "No playable stream was found for this video"; return }
+        engine.openSeparate(pick.first.url, pick.second?.url, r.title, startMs)
+    }
+
+    /** Clear reasons instead of ExoPlayer's generic "Source error", plus two automatic second tries. */
+    private fun handleError(e: PlaybackException) {
+        val httpError = generateSequence<Throwable>(e) { it.cause }.filterIsInstance<HttpDataSource.InvalidResponseCodeException>().firstOrNull()
+        // YouTube: if the separate video+audio pair is refused, try one combined stream
+        if (yt != null && ytStage == 0 && !(yt?.isLive ?: true)) {
+            ytStage = 1
+            playYoutube(player.currentPosition.coerceAtLeast(0L))
+            return
+        }
+        val local = isLocalItem(item)
+        // a link without a file extension may be a live-stream playlist: try HLS, then DASH (never for files on the phone)
+        val notRecognised = e.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED
+        if (!local && yt == null && notRecognised && formatRetry < 2) {
+            val hint = if (formatRetry == 0) MimeTypes.APPLICATION_M3U8 else MimeTypes.APPLICATION_MPD
+            formatRetry++
+            item?.let { engine.open(it, player.currentPosition.coerceAtLeast(0L), hint); return }
+        }
+        error = if (local) localErrorText(e) else when {
+            httpError != null -> "The server refused the video (HTTP ${httpError.responseCode}). " + when (httpError.responseCode) {
+                403 -> "The link may have expired or needs a login."
+                404 -> "The link no longer exists."
+                else -> ""
+            }
+            e.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+                e.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> "Could not connect. Check your internet connection."
+            notRecognised || e.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED ->
+                "This link is not a direct video file (it may be a web page), so it cannot be played."
+            e.errorCode == PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND -> "The file was not found."
+            else -> "${e.message ?: "Playback error"} (${e.errorCodeName})"
+        }
+    }
+
+    /** A file on this phone (not a web link). Its errors must never talk about internet or links. */
+    private fun isLocalItem(i: PlayItem?): Boolean {
+        val u = i?.uri ?: return false
+        return u.startsWith("content:") || u.startsWith("file:") || u.startsWith("/")
+    }
+
+    private fun localErrorText(e: PlaybackException): String = when (e.errorCode) {
+        PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND ->
+            "This video file was not found. It may have been moved, renamed or deleted."
+        PlaybackException.ERROR_CODE_IO_NO_PERMISSION ->
+            "Sk Player is not allowed to read this file. Allow storage access for the app and try again."
+        PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
+        PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED ->
+            "This video file is damaged or its format is not supported."
+        PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+        PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED,
+        PlaybackException.ERROR_CODE_DECODING_FAILED,
+        PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES,
+        PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED ->
+            "This phone cannot decode this video (its codec or resolution is not supported)."
+        else -> "This video could not be played (${e.errorCodeName})."
+    }
+
+    /** Called by the screen's tick loop. Cheap: reads three numbers from the player. */
+    fun tick() {
+        if (scrubbing) return
+        positionMs = player.currentPosition.coerceAtLeast(0L)
+        bufferedMs = player.bufferedPosition
+        val d = player.duration
+        if (d != C.TIME_UNSET && d > 0) durationMs = d
+    }
+
+    // ---- transport ----
+    fun togglePlay() {
+        if (ended) { player.seekTo(0); ended = false; player.play(); return }
+        if (player.isPlaying) player.pause() else player.play()
+    }
+    fun play() = player.play()
+    fun pause() = player.pause()
+    fun seekTo(ms: Long) { player.seekTo(ms.coerceIn(0L, durationMs.takeIf { it > 0 } ?: Long.MAX_VALUE)); positionMs = player.currentPosition; ended = false }
+    fun seekBy(deltaMs: Long) { seekTo(player.currentPosition + deltaMs); showHud((if (deltaMs > 0) "+" else "") + "${deltaMs / 1000}s") }
+
+    fun setSpeed(value: Float) {
+        _speed = value.coerceIn(0.25f, 4f)
+        player.setPlaybackSpeed(_speed)
+    }
+
+    fun holdSpeedStart() {
+        if (!settings.current.holdToSpeed || item?.isLive == true) return
+        speedBeforeHold = speed; holdSpeedActive = true
+        player.setPlaybackSpeed(settings.current.holdSpeed)
+        showHud("${settings.current.holdSpeed}x")
+    }
+    fun holdSpeedEnd() {
+        if (!holdSpeedActive) return
+        holdSpeedActive = false
+        player.setPlaybackSpeed(speedBeforeHold)
+    }
+
+    // ---- scrubbing ----
+    fun scrubStart() {
+        if (durationMs <= 0 || item?.isLive == true) return
+        scrubbing = true; scrubPositionMs = player.currentPosition
+        wasPlayingBeforeScrub = player.isPlaying; player.pause()
+    }
+    fun scrubTo(ms: Long) {
+        if (!scrubbing) return
+        scrubPositionMs = ms.coerceIn(0L, durationMs)
+        scrubPreview?.request(scrubPositionMs)
+    }
+    fun scrubBy(deltaMs: Long) = scrubTo(scrubPositionMs + deltaMs)
+    fun scrubEnd() {
+        if (!scrubbing) return
+        scrubbing = false
+        seekTo(scrubPositionMs); positionMs = scrubPositionMs
+        scrubPreview?.stop()
+        if (wasPlayingBeforeScrub) player.play()
+    }
+
+    // ---- brightness and volume ----
+    fun adjustBrightness(delta: Float) {
+        val base = if (brightness < 0) systemBrightness() else brightness
+        brightness = (base + delta).coerceIn(0.02f, 1f)
+        activity.window.attributes = activity.window.attributes.apply { screenBrightness = brightness }
+        showHud("Brightness ${(brightness * 100).toInt()}%")
+    }
+
+    private fun systemBrightness(): Float = runCatching {
+        android.provider.Settings.System.getInt(activity.contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS) / 255f
+    }.getOrDefault(0.5f)
+
+    private fun currentSystemVolume(): Float =
+        audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+
+    /** [delta] in fractions of the full range. Passing 100% boosts loudness with LoudnessEnhancer up to 200%. */
+    fun adjustVolume(delta: Float) {
+        volume = (volume + delta).coerceIn(0f, if (fx.boostSupported) 2f else 1f)
+        val system = volume.coerceAtMost(1f)
+        audio.setStreamVolume(AudioManager.STREAM_MUSIC, (system * audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)).toInt(), 0)
+        fx.setBoost((volume - 1f).coerceAtLeast(0f))
+        showHud("Volume ${(volume * 100).toInt()}%")
+    }
+
+    // ---- view options ----
+    fun cycleResize() {
+        _resizeMode = when (_resizeMode) {
+            AspectRatioFrameLayout.RESIZE_MODE_FIT -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+            AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+            else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+        }
+        settings.update { it.copy(resizeMode = _resizeMode) }
+        showHud(when (_resizeMode) {
+            AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> "Zoom (Crop to Fill)"
+            AspectRatioFrameLayout.RESIZE_MODE_FILL -> "Stretch (Fullscreen)"
+            else -> "Fit to Screen"
+        })
+    }
+
+    fun setResizeMode(mode: Int) { if (_resizeMode != mode) { _resizeMode = mode; settings.update { it.copy(resizeMode = mode) } } }
+
+    fun toggleLock() { locked = !locked; controlsVisible = !locked; showHud(if (locked) "Screen locked" else "Screen unlocked") }
+
+    /** The rotate button: flips between landscape and portrait right now. */
+    fun rotateNow() {
+        val landscape = activity.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        activity.requestedOrientation = if (landscape) ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        showHud(if (landscape) "Portrait" else "Landscape")
+    }
+
+    fun toggleAutoPlay() {
+        settings.update { it.copy(autoPlayNext = !it.autoPlayNext) }
+        showHud(if (settings.current.autoPlayNext) "Auto play next: On" else "Auto play next: Off")
+    }
+
+    fun toggleAutoRotate() {
+        settings.update { it.copy(autoRotate = !it.autoRotate) }
+        applyOrientation()
+        showHud(if (settings.current.autoRotate) "Rotate to fit video: On" else "Rotate to fit video: Off")
+    }
+
+    fun applyOrientation() {
+        if (videoWidth == 0) return
+        activity.requestedOrientation = if (settings.current.autoRotate) {
+            if (videoWidth >= videoHeight) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+        } else ActivityInfo.SCREEN_ORIENTATION_LOCKED
+    }
+
+    fun setFilter(key: String) = settings.update { it.copy(videoFilter = key) }
+
+    // ---- quality and tracks ----
+    fun setQuality(q: VideoQuality) {
+        _quality = q
+        if (yt != null && yt?.isLive == false) { ytStage = 0; playYoutube(player.currentPosition.coerceAtLeast(0L)) } // YouTube: rebuild at the new height
+        else engine.applyQuality(q, _codec, settings.current.subtitlesOn)
+    }
+    fun setCodec(c: VideoCodec) { _codec = c; engine.applyQuality(_quality, c, settings.current.subtitlesOn) }
+
+    fun setSubtitlesEnabled(on: Boolean) {
+        settings.update { it.copy(subtitlesOn = on) }
+        engine.applyQuality(quality, codec, on)
+        if (!on) cues = null
+    }
+
+    fun selectTrack(option: TrackOption) {
+        val group = player.currentTracks.groups.getOrNull(option.groupIndex) ?: return
+        engine.trackSelector.setParameters(
+            engine.trackSelector.buildUponParameters()
+                .setTrackTypeDisabled(option.type, false)
+                .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, option.trackIndex))
+        )
+    }
+
+    /** Adds a subtitle file (.srt, .vtt, .ass, .ssa, .ttml) to the open video and keeps it for next time. */
+    fun addCustomSubtitle(picked: android.net.Uri) {
+        val cur = item ?: return
+        if (yt != null || cur.isLive) { showHud("Custom subtitles work for videos, not live streams or YouTube"); return }
+        coroutineScope.launch {
+            val name = withContext(Dispatchers.IO) { CustomSubtitles.save(appContext, cur.uri, picked) }
+            if (name == null) { showHud("Could not read this subtitle file (max 5 MB)"); return@launch }
+            customSubName = name
+            if (!settings.current.subtitlesOn) setSubtitlesEnabled(true)
+            reopenWithSubtitle()
+            showHud("Subtitle added")
+        }
+    }
+
+    fun removeCustomSubtitle() {
+        val cur = item ?: return
+        CustomSubtitles.clear(appContext, cur.uri)
+        customSubName = null
+        reopenWithSubtitle()
+        showHud("Subtitle removed")
+    }
+
+    /** ExoPlayer reads sideloaded subtitles when it prepares the video, so the video is reopened at the same spot. */
+    private fun reopenWithSubtitle() {
+        val cur = item ?: return
+        pendingCustomSubSelect = customSubName != null
+        val pos = player.currentPosition.coerceAtLeast(0L)
+        val wasPlaying = player.playWhenReady
+        cues = null; ended = false
+        engine.open(cur, pos, subtitle = CustomSubtitles.forVideo(appContext, cur.uri))
+        player.playWhenReady = wasPlaying
+    }
+
+    fun adjustSubtitleDelay(stepMs: Long) { subtitleDelayMs = (subtitleDelayMs + stepMs).coerceIn(0L, 10_000L) }
+    fun moveSubtitles(px: Float) { subtitleOffsetPx = (subtitleOffsetPx + px).coerceIn(-400f, 400f) }
+    fun resetSubtitleSync() { subtitleDelayMs = 0L; subtitleOffsetPx = 0f }
+
+    private fun readTracks(tracks: Tracks) {
+        val a = ArrayList<TrackOption>(); val t = ArrayList<TrackOption>(); val v = ArrayList<TrackOption>()
+        tracks.groups.forEachIndexed { gi, g ->
+            for (ti in 0 until g.length) {
+                val f = g.getTrackFormat(ti)
+                val lang = f.language?.let { java.util.Locale(it).displayLanguage }?.takeIf { it.isNotBlank() }
+                val label = f.label ?: lang ?: "Track ${ti + 1}"
+                val detail = listOfNotNull(f.sampleMimeType?.substringAfter('/')?.uppercase(), if (f.height > 0) "${f.height}p" else null,
+                    if (f.channelCount > 0) "${f.channelCount}ch" else null, if (f.bitrate > 0) "${f.bitrate / 1000} kbps" else null).joinToString(" · ")
+                val o = TrackOption(g.type, gi, ti, label, detail, g.isTrackSelected(ti))
+                when (g.type) { C.TRACK_TYPE_AUDIO -> a += o; C.TRACK_TYPE_TEXT -> t += o; C.TRACK_TYPE_VIDEO -> v += o }
+            }
+        }
+        audioTracks = a; textTracks = t; videoTracks = v
+        if (pendingCustomSubSelect) {
+            val gi = tracks.groups.indexOfFirst { g ->
+                g.type == C.TRACK_TYPE_TEXT && (0 until g.length).any { i ->
+                    val f = g.getTrackFormat(i); f.id == CustomSubtitles.ID || (customSubName != null && f.label == customSubName)
+                }
+            }
+            if (gi >= 0) { pendingCustomSubSelect = false; selectTrack(TrackOption(C.TRACK_TYPE_TEXT, gi, 0, "", "", false)) }
+        }
+    }
+
+    // ---- hud ----
+    fun showHud(text: String) { hud = Hud(text) }
+    fun clearHud() { hud = null }
+
+    fun togglePanel(p: Panel) { panel = if (panel == p) Panel.NONE else p }
+
+    // ---- close ----
+    fun saveProgress(save: (PlayItem, Long, Long) -> Unit) {
+        val it = item ?: return
+        save(it, player.currentPosition, player.duration.coerceAtLeast(0L))
+    }
+
+    fun release() {
+        ytJob?.cancel()
+        main.removeCallbacksAndMessages(null)
+        player.removeListener(listener)
+        PlayerNotifications.stop(this)
+        scrubPreview?.release()
+        fx.release()
+        engine.release()
+        activity.requestedOrientation = originalOrientation
+        activity.window.attributes = activity.window.attributes.apply { screenBrightness = -1f }
+        if (PlayerHost.session === this) PlayerHost.session = null
+    }
+}
+
+/** The one place the Activity can reach the open player (volume keys, PiP, notification buttons). */
+object PlayerHost {
+    @Volatile var session: PlayerSession? = null
+
+    fun onVolumeKey(up: Boolean): Boolean {
+        val s = session ?: return false
+        if (s.inPip) return false
+        s.controlsVisible = false // adjusting the volume hides the control buttons
+        s.adjustVolume(if (up) 0.0667f else -0.0667f)
+        return true
+    }
+
+    fun onPipChanged(inPip: Boolean) { session?.let { it.inPip = inPip; if (inPip) it.controlsVisible = false } }
+}
