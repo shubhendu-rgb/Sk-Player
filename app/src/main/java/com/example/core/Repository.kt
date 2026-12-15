@@ -2,7 +2,9 @@ package com.example.core
 
 import android.content.Context
 import com.example.core.db.AppDb
+import com.example.core.db.FavoriteVideo
 import com.example.core.db.HiddenVideo
+import com.example.core.db.PlayedVideo
 import com.example.core.db.Playlist
 import com.example.core.db.PlaylistItem
 import com.example.core.db.PlaylistKind
@@ -64,6 +66,10 @@ class Repository(private val context: Context, val db: AppDb, val settings: Sett
         val removed = saved.keys.filter { it !in alive }
         if (changed.isNotEmpty() || removed.isNotEmpty()) dao.applySync(changed, removed)
         lastSyncMs = android.os.SystemClock.elapsedRealtime()
+        // The first finished scan fixes the line between "already on the phone" and "new": only videos added later get the dot.
+        if (settings.current.libraryBaselineMs == 0L && fresh.isNotEmpty()) {
+            settings.update { it.copy(libraryBaselineMs = System.currentTimeMillis()) }
+        }
     }
 
     /** Makes the saved thumbnails for these videos ahead of time, one at a time, only while the list is calm. */
@@ -81,6 +87,14 @@ class Repository(private val context: Context, val db: AppDb, val settings: Sett
         if (hiddenChecked) return dao.hidden()
         return files.hiddenVideos().also { hiddenChecked = true }
     }
+
+    // ---- new dot and favourites ----
+    /** Uris of videos that were opened before. Small; read by the lists only through one shared collector. */
+    val played: Flow<Set<String>> = dao.playedUris().map { it.toHashSet() }
+    suspend fun markPlayed(uri: String) { dao.putPlayed(PlayedVideo(uri)) }
+
+    val favorites: Flow<List<String>> = dao.favoriteUris()
+    suspend fun setFavorite(uri: String, on: Boolean) { if (on) dao.putFavorite(FavoriteVideo(uri)) else dao.dropFavorite(uri) }
 
     // ---- recents and progress ----
     val recents: Flow<List<Recent>> = dao.recents()

@@ -1,35 +1,49 @@
-# Sk Player rewrite: Stage 1 (backend)
+# Sk Player — Backend & Core Architecture
 
-Source: `app/src/main/java/com/example/core/` plus `AppGraph.kt`.
-UI is not rewritten yet (stages 2 and 3), so this stage is not a runnable app on its own.
+Source: `app/src/main/java/com/example/core/` and `AppGraph.kt`
 
 ## Layout
-- `Models.kt`, `Format.kt`, `Tab.kt`: plain data types and formatting helpers (display strings are computed, not stored per item)
-- `settings/`: one immutable `Settings` object, one `StateFlow`, debounced disk writes
-- `db/`: fresh Room schema (v1): playlist, playlist_item, hidden_video, recent, label, stream
-- `media/`: video scanner, status scanner, file operations, thumbnail loader, audio extractor, series detector
-- `Repository.kt`: the single facade the view models use
-- `Backup.kt`: JSON export/import
-- `playback/PlaybackViewModel.kt`: what is playing, queue, next/previous, saved progress
-- `section/`: one view model per section (Library, Status, Playlist, Hidden)
-- `AppGraph.kt`: lazy wiring, view model factory, Coil loader
 
-## How "only the active section runs" works
-- UI shows one tab at a time (`when(tab)`, no pager that pre-builds neighbours).
-- Library streams use `WhileSubscribed(5s)`: when no tab shows videos, the MediaStore observer is
-  unregistered and no scan or sort runs.
-- Statuses are scanned only when the Statuses tab calls `load()`.
-- Hidden videos and playlists are queried only while their screen collects.
-- The `AppGraph` creates database, settings and repository lazily.
-- Player parts (ExoPlayer, equalizer, scrub preview, notification) will live only while a video is open (stage 2).
+| Path | Responsibility |
+|---|---|
+| `Models.kt`, `Format.kt`, `Tab.kt` | Immutable domain models (`Video`, `Folder`, `PlayItem`, `Status`, `SuggestedStream`) and duration/size/format helpers |
+| `settings/` | Single immutable `Settings` snapshot exposed via one `StateFlow`, with debounced JSON disk persistence (`SettingsStore`) |
+| `db/` | Room database (`AppDb`, `Dao`, `Entities`): video index, playlists & items, hidden videos, recents/history, favourites, and saved network streams |
+| `media/` | `VideoScanner`, `StatusScanner`, `FileOps`, `Thumbs`, `ThumbStore`, `AudioExtractor`, and `SeriesDetector` |
+| `Background.kt` | Single-lane background work gate that pauses heavy jobs while any list or grid is scrolling |
+| `ProgressStore.kt` | In-memory Compose state map of resumable video positions (isolated from the video list so saving progress only redraws the affected row) |
+| `Repository.kt` | Unified facade for all ViewModels: Room index sync, progress & >5 min resume rules, playlists, series detection, favourites, and streams |
+| `Backup.kt` | Full JSON export & import of settings, playlists, watch history, and saved streams *(security hashes are never exported)* |
+| `playback/PlaybackViewModel.kt` | Active playback item, queue, next/previous navigation, PiP state, and smart resume lookup |
+| `section/` | Section-scoped ViewModels (`LibraryViewModel`, `StatusViewModel`, `PlaylistViewModel`, `HiddenViewModel`) and `SuggestedChannels` |
+| `youtube/` | `YoutubeResolver` and `SkDownloader` (OkHttp) for personal-use YouTube link streaming via NewPipe Extractor |
+| `AppGraph.kt` | Lazy dependency graph, `SkApplication` (Coil `ImageLoaderFactory`), and `VmFactory` |
 
-## Thumbnails
-`VideoThumb(uri)` replaces the old interceptor, semaphore patches and disk cache.
-It asks Android's own thumbnail cache, falls back to one scaled frame, decodes 2 at a time, and uses a
-small memory cache (12% on low-RAM phones).
+## Active-Section Lifecycle
 
-## Behaviour changes (on purpose)
-- Lock code and secret word are stored as salted SHA-256 hashes, never plain text. Backups exclude them.
-- Extracted audio keeps its real container (.m4a / .webm / .3gp) instead of an AAC file named .mp3.
-- Status rename/delete act on the real file only (no hidden "deleted" flags).
-- Old SharedPreferences keys and old database are not read.
+- **One active tab at a time**: The root UI renders the selected tab without pre-building off-screen tabs.
+- **Scoped collection**: Library queries use `WhileSubscribed(5s)`; Statuses scan only when the Statuses tab opens (or on returning from WhatsApp); Hidden videos and Playlists query only while their screens are open.
+- **Lazy initialization**: Database, settings, repository, and backup manager are created lazily via `AppGraph`.
+- **On-demand player**: ExoPlayer, audio effects, scrub preview, and `MediaSession` live strictly while a video is open.
+
+## Multi-Tier Thumbnail Pipeline
+
+`VideoThumb(uri)` resolves thumbnails through a fast, scroll-friendly hierarchy:
+
+1. **Coil memory cache** *(15% RAM on low-RAM devices, 25% otherwise)* — instant.
+2. **`ThumbStore`** *(96 MB WebP LRU in app cache)* — fast read on dedicated reader threads with off-UI-thread GPU hardware bitmap upload.
+3. **Android `MediaStore` thumbnail** (`ContentResolver.loadThumbnail`) — reuses system thumbnails without decoding video frames in-app.
+4. **Scaled `MediaMetadataRetriever` fallback** — used only for files MediaStore does not index (hidden videos and WhatsApp statuses).
+
+Missing thumbnails are cached for 24 hours so broken files are not retried on every scroll, and look-ahead prefetching (`PrefetchThumbs`) warms upcoming rows smoothly.
+
+## Key Implementation Decisions
+
+- **Security**: App lock codes and recovery secret keys are stored exclusively as salted SHA-256 hashes (never plaintext) and excluded from JSON backups.
+- **Smart resume**: Only videos longer than **5 minutes** (`Repository.MIN_RESUME_DURATION_MS`) save and resume playback positions; shorter videos always start from `0:00`.
+- **Audio extraction**: Keeps the real audio container (`.m4a`, `.webm`, `.3gp`) without mislabeling containers.
+- **Status file ops**: Rename and delete operate directly on the underlying file / `DocumentFile`.
+
+---
+
+[← Back to main README](README.md)

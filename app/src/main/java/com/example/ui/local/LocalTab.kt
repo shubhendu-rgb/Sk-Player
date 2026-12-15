@@ -29,7 +29,7 @@ import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.VideoLibrary
-import androidx.compose.material3.Icon
+import com.example.ui.common.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -86,15 +86,19 @@ fun LocalTab(
     perms: PermissionState,
     requestRuntime: () -> Unit,
     selection: SelectionState,
+    query: String = "",
 ) {
     val lib = actions.lib
-    val videos by lib.videos.collectAsStateWithLifecycle()
+    val allVideos by lib.videos.collectAsStateWithLifecycle()
+    val q = query.trim()
+    val videos = remember(allVideos, q) { if (q.isEmpty()) allVideos else allVideos.filter { it.title.contains(q, ignoreCase = true) } }
     val scanning by lib.scanning.collectAsStateWithLifecycle()
-    val columns = settings.gridSize.coerceIn(1, 4)
+    val columns = settings.gridSize.coerceIn(1, 3)
 
     Column(Modifier.fillMaxSize()) {
         PermissionBanner(perms, requestRuntime)
         when {
+            videos.isEmpty() && q.isNotEmpty() -> EmptyState(Icons.Rounded.VideoLibrary, "No matches", "No video name contains \"$q\".")
             videos.isEmpty() && scanning -> EmptyState(Icons.Rounded.VideoLibrary, "Scanning storage for videos...")
             videos.isEmpty() -> EmptyState(Icons.Rounded.VideoLibrary, "No Videos found", "Videos on your phone will show up here.", "Scan / Refresh Storage") { lib.refresh() }
             else -> VideoGrid(
@@ -107,6 +111,10 @@ fun LocalTab(
 /** Selection state is owned by the screen so the top bar and the grid share it. */
 class SelectionState {
     var ids by mutableStateOf<Set<Long>>(emptySet())
+    /** The videos currently on screen, so the toolbar's "select all" knows what to select. Set by the grid. */
+    var visible: List<Video> = emptyList()
+    /** The toolbar's actions button sets this; the grid that owns the sheet opens it. */
+    var actionsRequested by mutableStateOf(false)
     val active: Boolean get() = ids.isNotEmpty()
     fun toggle(id: Long) { ids = if (id in ids) ids - id else ids + id }
     fun clear() { ids = emptySet() }
@@ -145,17 +153,21 @@ fun VideoGrid(
         }
     }
 
+    // The selection tools (close, count, select all, actions) live in the main toolbar, see Header in AppRoot.
+    androidx.compose.runtime.SideEffect { selection.visible = videos }
+    androidx.compose.runtime.LaunchedEffect(selection.actionsRequested) {
+        if (selection.actionsRequested) { selection.actionsRequested = false; if (selection.active) batchOpen = true }
+    }
+
     Column(Modifier.fillMaxSize()) {
-        if (selection.active) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton({ selection.clear() }) { Icon(Icons.Rounded.Close, "Deselect All") }
-                Text("${selection.ids.size} selected", Modifier.weight(1f))
-                IconButton({ selection.selectAll(videos) }) { Icon(Icons.Rounded.SelectAll, "Select all") }
-                IconButton({ batchOpen = true }) { Icon(Icons.Rounded.Tune, "Actions") }
-            }
-        }
+        val gridState = com.example.ui.common.rememberTrackedGridState()
+        // Pictures of the cards just outside the screen are loaded ahead of time (no empty cards while scrolling)
+        val density = androidx.compose.ui.platform.LocalDensity.current.density
+        val screenWidthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+        val thumbPx = if (columns == 1) (132 * density).toInt() else (((screenWidthDp - 24 - 10 * (columns - 1)) / columns - 8) * density).toInt()
+        com.example.ui.common.PrefetchThumbs(gridState, videos.size, { i -> videos.getOrNull(i)?.uri }, thumbPx.coerceAtLeast(96))
         LazyVerticalGrid(
-            columns = GridCells.Fixed(columns), modifier = Modifier.fillMaxSize(), state = com.example.ui.common.rememberTrackedGridState(),
+            columns = GridCells.Fixed(columns), modifier = Modifier.fillMaxSize(), state = gridState,
             contentPadding = PaddingValues(12.dp, 4.dp, 12.dp, com.example.ui.common.LocalBottomPad.current),
             horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -212,6 +224,7 @@ private fun VideoItem(v: Video, columns: Int, selected: Boolean, selecting: Bool
     val base = Modifier.combinedClickableCompat(onClick, onLongClick)
     // Resume position lives in its own state map: only this row redraws when this video's position changes, the list is untouched.
     val progressStore = LocalContext.current.graph.repository.progress
+    val isNew = com.example.ui.common.LocalNewInfo.current.isNew(v)
     val resumeFraction = if (v.durationMs > 0) ((progressStore.resume[v.uri] ?: 0L).toFloat() / v.durationMs).coerceIn(0f, 1f) else 0f
     if (columns == 1) {
         Row(
@@ -223,6 +236,7 @@ private fun VideoItem(v: Video, columns: Int, selected: Boolean, selecting: Bool
                 Badge(v.durationText, Modifier.align(Alignment.BottomEnd))
                 if (resumeFraction > 0f) LinearProgressIndicator(progress = { resumeFraction }, modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp))
                 if (selected) Icon(Icons.Rounded.CheckCircle, null, Modifier.align(Alignment.TopStart).padding(4.dp).size(22.dp), tint = MaterialTheme.colorScheme.primary)
+                else if (isNew) com.example.ui.common.NewDot(Modifier.align(Alignment.TopStart).padding(6.dp))
             }
             Column(Modifier.weight(1f)) {
                 Text(v.title, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 14.sp)
@@ -237,6 +251,7 @@ private fun VideoItem(v: Video, columns: Int, selected: Boolean, selecting: Bool
                 Badge(v.durationText, Modifier.align(Alignment.BottomEnd))
                 if (resumeFraction > 0f) LinearProgressIndicator(progress = { resumeFraction }, modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp))
                 if (selected) Icon(Icons.Rounded.CheckCircle, null, Modifier.align(Alignment.TopStart).padding(4.dp).size(20.dp), tint = MaterialTheme.colorScheme.primary)
+                else if (isNew) com.example.ui.common.NewDot(Modifier.align(Alignment.TopStart).padding(6.dp))
                 if (!selecting) MoreButton(onMore, Modifier.align(Alignment.TopEnd).size(32.dp), Color.White)
             }
             Text(v.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp, start = 2.dp))

@@ -29,6 +29,7 @@ class GestureCallbacks(
     val onLeftVertical: (fractionOfHeight: Float) -> Unit,
     val onRightVertical: (fractionOfHeight: Float) -> Unit,
     val onPinch: (ratio: Float) -> Unit,
+    val onVerticalEnd: () -> Unit = {},
 )
 
 /**
@@ -115,7 +116,7 @@ fun Modifier.playerGestures(locked: Boolean, callbacks: GestureCallbacks): Modif
                             }
                         }
                     } while (e.changes.any { it.pressed })
-                    if (mode == 1) cb.onScrubEnd()
+                    if (mode == 1) cb.onScrubEnd() else if (mode == 2 || mode == 3) cb.onVerticalEnd()
                 }
             }
         }

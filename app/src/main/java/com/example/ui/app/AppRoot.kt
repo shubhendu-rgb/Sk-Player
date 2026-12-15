@@ -1,9 +1,13 @@
 package com.example.ui.app
 
 import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -21,13 +25,17 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.SelectAll
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Videocam
@@ -35,17 +43,13 @@ import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material.icons.rounded.Photo
 import androidx.compose.material.icons.rounded.PlaylistPlay
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DrawerValue
+import com.example.ui.common.GlassAlertDialog
 import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.Icon
+import com.example.ui.common.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalDrawerSheet
-import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -66,6 +70,14 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Photo
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -96,7 +108,37 @@ import com.example.player.PlayerScreen
 import com.example.ui.about.UpdateDialog
 import com.example.ui.about.UpdateInfo
 import com.example.ui.about.checkForUpdate
+import com.example.core.settings.Settings
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Sort
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
+import com.example.core.Folder
+import com.example.ui.common.GlassSurface
+import com.example.ui.common.LocalNewInfo
+import com.example.ui.common.NewInfo
+import com.example.ui.folders.FAV_PATH
+import com.example.ui.folders.FolderSortSheet
+import com.example.ui.tutorial.TutorialOverlay
 import com.example.ui.common.AppBackground
+import com.example.ui.common.GlassPill
+import com.example.ui.common.LocalGlass
+import com.example.ui.common.NavGlass
+import com.example.ui.common.PillItem
+import com.example.ui.common.glass
+import com.example.ui.common.recordInto
+import com.example.ui.common.rememberPowerSave
 import com.example.ui.common.LocalBottomPad
 import com.example.ui.common.PlainField
 import com.example.ui.history.HistoryScreen
@@ -108,7 +150,7 @@ import com.example.ui.local.LocalTab
 import com.example.ui.local.SelectionState
 import com.example.ui.local.VideoActions
 import com.example.ui.permissions.rememberPermissionState
-import com.example.ui.settings.SettingsDrawer
+import com.example.ui.settings.SettingsSheet
 import com.example.ui.status.StatusTab
 import com.example.ui.theme.SkTheme
 import kotlinx.coroutines.launch
@@ -118,13 +160,16 @@ import kotlin.math.abs
 @Composable
 fun AppRoot(activity: FragmentActivity, graph: AppGraph, externalItem: PlayItem?, onExternalConsumed: () -> Unit) {
     val settings by graph.settings.state.collectAsStateWithLifecycle()
-    SkTheme(settings.theme, settings.fontUri, settings.cornerRadius) {
+    SkTheme(settings) { CompositionLocalProvider(LocalGlass provides settings.glass()) {
         val vmf = remember { VmFactory(graph) }
         val playback: PlaybackViewModel = viewModel(factory = vmf)
         val pb by playback.state.collectAsStateWithLifecycle()
         val holder = rememberSaveableStateHolder()
 
-        LaunchedEffect(externalItem) { externalItem?.let { playback.play(it); onExternalConsumed() } }
+        // A video opened from another app (Files, WhatsApp...): closing the player goes straight back to that app.
+        var externalId by remember { mutableStateOf<String?>(null) }
+        LaunchedEffect(externalItem) { externalItem?.let { externalId = it.id; playback.play(it); onExternalConsumed() } }
+        val favs by playback.favorites.collectAsStateWithLifecycle()
 
         val current = pb.current
         if (current != null) {
@@ -134,12 +179,20 @@ fun AppRoot(activity: FragmentActivity, graph: AppGraph, externalItem: PlayItem?
                 settingsStore = graph.settings,
                 onPrevious = playback::previous, onNext = playback::next,
                 onEnded = { playback.onEnded(graph.settings.current.autoPlayNext) },
-                onProgress = playback::saveProgress, onClose = playback::stop,
+                onProgress = playback::saveProgress,
+                onClose = {
+                    val fromOutside = externalId != null && current.id == externalId
+                    playback.stop()
+                    if (fromOutside) { externalId = null; activity.finish() }
+                },
+                queue = pb.queue, queueIndex = pb.index, onPlayAt = playback::playAt,
+                isFavorite = current.uri in favs && !current.isLive,
+                onToggleFavorite = { if (!current.isLive) playback.setFavorite(current.uri, current.uri !in favs) },
             )
         } else {
             holder.SaveableStateProvider("main") { MainScreen(activity, graph, vmf, playback) }
         }
-    }
+    } }
 }
 
 @Composable
@@ -163,22 +216,30 @@ private fun MainScreen(activity: FragmentActivity, graph: AppGraph, vmf: VmFacto
     var streamDialog by remember { mutableStateOf(false) }
     var update by remember { mutableStateOf<UpdateInfo?>(null) }
     val (perms, requestRuntime) = rememberPermissionState(onChanged = { lib.refresh(); statusReload++ })
-    val drawer = rememberDrawerState(DrawerValue.Closed)
+    var settingsOpen by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         // last stage: a network call, so it waits 15 s and never runs while a list scrolls
         val info = Background.heavy(startDelayMs = 15_000) { checkForUpdate(context) }
         if (info != null && info.version != store.current.dismissedUpdate) update = info
     }
-    fun go(t: Tab) { if (t != tab) { selection.clear(); tab = t } }
+    // ---- search (toolbar) ----
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var sortOpen by remember { mutableStateOf(false) }
+    fun closeSearch() { searchOpen = false; query = "" }
+    fun go(t: Tab) { if (t != tab) { selection.clear(); closeSearch(); tab = t } }
+    val tutorialOn = !settings.tutorialDone
+    // The first-run tour is on screen: scan the library and make the first pictures now, so everything is ready when it ends.
+    LaunchedEffect(tutorialOn, perms.media) { if (tutorialOn && perms.media) lib.prepareFirstRun() }
 
-    // Back steps out one level at a time: drawer, selection, folder or playlist, other tab. Only on the Local tab does it leave the app.
+    // Back steps out one level at a time: selection, folder or playlist, other tab. Only on the Local tab does it leave the app.
+    // (The settings sheet handles its own back.)
     val openPlaylistId by playlists.openPlaylist.collectAsStateWithLifecycle()
-    val drawerOpen = drawer.currentValue == DrawerValue.Open
-    BackHandler(enabled = !showHidden && !showHistory && (drawerOpen || selection.active || tab != Tab.LOCAL)) {
+    BackHandler(enabled = !showHidden && !showHistory && !settingsOpen && !tutorialOn && (selection.active || searchOpen || tab != Tab.LOCAL)) {
         when {
-            drawerOpen -> scope.launch { drawer.close() }
             selection.active -> selection.clear()
+            searchOpen -> closeSearch()
             tab == Tab.FOLDERS && foldersNav.page == FoldersPage.FOLDERS && foldersNav.openPath != null -> foldersNav.openPath = null
             tab == Tab.FOLDERS && foldersNav.page == FoldersPage.PLAYLISTS && openPlaylistId != null -> playlists.open(null)
             tab == Tab.FOLDERS && foldersNav.page != FoldersPage.FOLDERS -> foldersNav.page = FoldersPage.FOLDERS
@@ -186,48 +247,68 @@ private fun MainScreen(activity: FragmentActivity, graph: AppGraph, vmf: VmFacto
         }
     }
 
-    ModalNavigationDrawer(
-        drawerState = drawer,
-        gesturesEnabled = drawer.currentValue == DrawerValue.Open,
-        drawerContent = {
-            // composed only while the drawer is open or animating
-            if (drawer.currentValue != DrawerValue.Closed || drawer.targetValue != DrawerValue.Closed) ModalDrawerSheet(
-                drawerContainerColor = if (settings.uiBlur) MaterialTheme.colorScheme.surface.copy(alpha = 0.82f) else MaterialTheme.colorScheme.surface
-            ) {
-                SettingsDrawer(settings, store, graph.backup, activity, onClearHistory = lib::clearHistory)
+    val navInsets = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val dockHeight = 60.dp
+    // Lists use the whole height and scroll behind the floating bar. LocalBottomPad keeps the last item reachable.
+    val bottomPad = navInsets + settings.navBottomOffset.dp + dockHeight + 16.dp
+    val foldersExtra = if (tab == Tab.FOLDERS) 52.dp else 0.dp
+    val headerHeight = 52.dp
+    val headerBlock = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + settings.toolbarOffset.dp + 6.dp + headerHeight + 6.dp
+
+    // Live blur of what is under the floating bars: only while Blur > 0, on Android 12+, and not in battery saver.
+    val powerSave = rememberPowerSave()
+    val blurLive = settings.navBlur > 0.01f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !powerSave
+    val layer = rememberGraphicsLayer()
+    var sourceOrigin by remember { mutableStateOf(Offset.Zero) }
+    val navGlass = NavGlass(if (blurLive) layer else null, sourceOrigin, if (blurLive) settings.navBlur * 32f else 0f)
+    // see-through setting; if blur was asked for but cannot run, keep the bars a little more solid so icons stay readable
+    val rawTint = (1f - settings.navTransparency).coerceIn(0.05f, 1f)
+    val navTint = if (settings.navBlur > 0.01f && !blurLive) maxOf(rawTint, 0.6f) else rawTint
+
+    // new-video dot: the played list is small and changes only when a video is opened
+    val played by lib.played.collectAsStateWithLifecycle()
+    val newInfo = remember(settings.libraryBaselineMs, played) { NewInfo(settings.libraryBaselineMs, played) }
+
+    // the folder that is open (for the toolbar: back arrow, name, sort)
+    val folders = if (tab == Tab.FOLDERS) lib.folders.collectAsStateWithLifecycle().value else emptyList<Folder>()
+    val openPath = foldersNav.openPath
+    val folderHeader: FolderHeader? = if (tab == Tab.FOLDERS && foldersNav.page == FoldersPage.FOLDERS && openPath != null) {
+        if (openPath == FAV_PATH) FolderHeader("Favourites", "Videos you marked with the heart", false)
+        else folders.firstOrNull { it.path == openPath }?.let { FolderHeader(it.name, it.path, true) }
+    } else null
+    val searchable = tab == Tab.LOCAL || (tab == Tab.FOLDERS && foldersNav.page == FoldersPage.FOLDERS)
+    LaunchedEffect(searchable) { if (!searchable) closeSearch() }
+    LaunchedEffect(openPath) { closeSearch() }
+
+    Box(
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+            .pointerInput(settings.swipeTabs, tab) {
+                if (!settings.swipeTabs) return@pointerInput
+                var total = 0f
+                detectHorizontalDragGestures(onDragStart = { total = 0f }, onDragEnd = {
+                    val order = Tab.entries
+                    val i = order.indexOf(tab)
+                    if (total < -160f && i < order.lastIndex) go(order[i + 1]) else if (total > 160f && i > 0) go(order[i - 1])
+                }) { _, d -> total += d }
             }
-        },
+            .twoFingerSwipeDown { showHidden = true }
     ) {
+        // Everything the glass bars blur is in this box. The bars themselves are outside it (a bar must not blur itself).
         Box(
-            Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
-                .pointerInput(settings.swipeTabs, tab) {
-                    if (!settings.swipeTabs) return@pointerInput
-                    var total = 0f
-                    detectHorizontalDragGestures(onDragStart = { total = 0f }, onDragEnd = {
-                        val order = Tab.entries
-                        val i = order.indexOf(tab)
-                        if (total < -160f && i < order.lastIndex) go(order[i + 1]) else if (total > 160f && i > 0) go(order[i - 1])
-                    }) { _, d -> total += d }
-                }
-                .twoFingerSwipeDown { showHidden = true }
+            Modifier.fillMaxSize().onGloballyPositioned { sourceOrigin = it.positionInRoot() }
+                .then(if (blurLive) Modifier.recordInto(layer) else Modifier)
         ) {
             AppBackground(settings)
-            // Lists use the whole height and scroll behind the dock and the navigation bar. LocalBottomPad keeps the last item reachable.
-            val bottomPad = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 92.dp
             Column(Modifier.fillMaxSize()) {
-                Header(tab, settings.toolbarOffset,
-                    onHistory = { showHistory = true },
-                    onMenu = { scope.launch { drawer.open() } },
-                    onStream = { streamDialog = true },
-                    onRefresh = { statusReload++ }, onStatusInfo = { statusInfo = true })
-                CompositionLocalProvider(LocalBottomPad provides (if (tab == Tab.FOLDERS) bottomPad + 52.dp else bottomPad)) { Box(Modifier.weight(1f)) {
+                Spacer(Modifier.height(headerBlock))
+                CompositionLocalProvider(LocalBottomPad provides (bottomPad + foldersExtra), LocalNewInfo provides newInfo) { Box(Modifier.weight(1f)) {
                     // Only the visible tab is composed. Leaving a tab stops its flows and scans.
                     when (tab) {
                         Tab.LOCAL -> {
-                            LocalTab(actions, settings, perms, requestRuntime, selection)
+                            LocalTab(actions, settings, perms, requestRuntime, selection, query)
                             QuickResume(lib, playback, Modifier.align(Alignment.BottomEnd).padding(bottom = bottomPad - 12.dp))
                         }
-                        Tab.FOLDERS -> FoldersTab(actions, settings, selection, foldersNav)
+                        Tab.FOLDERS -> FoldersTab(actions, settings, selection, foldersNav, query)
                         Tab.STATUSES -> {
                             val statusVm: StatusViewModel = viewModel(factory = vmf)
                             StatusTab(statusVm, settings, perms, requestRuntime, statusReload, statusInfo, { statusInfo = false },
@@ -237,20 +318,31 @@ private fun MainScreen(activity: FragmentActivity, graph: AppGraph, vmf: VmFacto
                     }
                 } }
             }
-            // Dark fade behind the dock and the system navigation bar, so they stay readable over any content or wallpaper.
+            // A soft fade under the bar and the system navigation bar so they stay readable over bright content.
             val lightTheme = MaterialTheme.colorScheme.background.luminance() > 0.5f
-            val fadeHeight = bottomPad - 12.dp + (if (tab == Tab.FOLDERS) 52.dp else 0.dp)
             Box(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(fadeHeight).background(
-                    Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = if (lightTheme) 0.28f else 0.5f), Color.Black.copy(alpha = if (lightTheme) 0.55f else 0.85f)))
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(bottomPad - 12.dp + foldersExtra).background(
+                    Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = if (lightTheme) 0.10f else 0.30f), Color.Black.copy(alpha = if (lightTheme) 0.25f else 0.55f)))
                 )
             )
-            Dock(tab, settings.transparentNav, ::go, Modifier.align(Alignment.BottomCenter))
-            if (tab == Tab.FOLDERS) FoldersPill(foldersNav, settings.transparentNav, onChanged = { selection.clear() },
-                Modifier.align(Alignment.BottomCenter).padding(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 70.dp))
         }
+        GlassHeader(
+            tab, selection, folderHeader, searchable, searchOpen, query,
+            onQuery = { query = it }, onOpenSearch = { searchOpen = true }, onCloseSearch = { closeSearch() },
+            glass = navGlass, tint = navTint,
+            onFolderBack = { foldersNav.openPath = null; selection.clear() }, onSort = { sortOpen = true },
+            onHistory = { showHistory = true }, onStream = { streamDialog = true },
+            onRefresh = { statusReload++ }, onStatusInfo = { statusInfo = true },
+            modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding()
+                .padding(top = settings.toolbarOffset.dp + 6.dp, start = 12.dp, end = 12.dp).fillMaxWidth().height(headerHeight),
+        )
+        Dock(tab, settings, navGlass, navTint, ::go, onSettings = { settingsOpen = true }, Modifier.align(Alignment.BottomCenter))
+        if (tab == Tab.FOLDERS) FoldersPill(foldersNav, settings, navGlass, navTint, onChanged = { selection.clear(); closeSearch() },
+            Modifier.align(Alignment.BottomCenter))
     }
 
+    if (sortOpen) FolderSortSheet(settings.folderSort, onPick = { lib.setFolderSort(it) }, onDismiss = { sortOpen = false })
+    if (settingsOpen) SettingsSheet(settings, store, graph.backup, activity, onClearHistory = lib::clearHistory, onDismiss = { settingsOpen = false })
     if (showHidden) {
         val hiddenVm: HiddenViewModel = viewModel(factory = vmf)
         LaunchedEffect(Unit) { hiddenVm.reload() }
@@ -260,7 +352,7 @@ private fun MainScreen(activity: FragmentActivity, graph: AppGraph, vmf: VmFacto
         val i = PlayItem("r${r.uri}", r.title, r.uri, r.durationMs)
         playback.play(i, listOf(i), resume = true)
     }, onClose = { showHistory = false })
-    if (!settings.hiddenHintSeen && tab == Tab.LOCAL) AlertDialog(
+    if (!tutorialOn && !settings.hiddenHintSeen && tab == Tab.LOCAL) GlassAlertDialog(
         onDismissRequest = {}, title = { Text("Hidden videos") },
         text = { Text("Swipe down with two fingers to view hidden videos") },
         confirmButton = { TextButton({ store.update { it.copy(hiddenHintSeen = true) } }) { Text("Got it") } },
@@ -271,77 +363,127 @@ private fun MainScreen(activity: FragmentActivity, graph: AppGraph, vmf: VmFacto
         val i = PlayItem("s$url", name, url, isLive = !yt)
         playback.play(i, listOf(i), resume = yt)
     }) { streamDialog = false }
-    update?.let { info -> UpdateDialog(info, onLater = { store.update { it.copy(dismissedUpdate = info.version) } }) { update = null } }
+    if (!tutorialOn) update?.let { info -> UpdateDialog(info, onLater = { store.update { it.copy(dismissedUpdate = info.version) } }) { update = null } }
+    if (tutorialOn) TutorialOverlay(perms, requestRuntime, onFinish = { store.update { it.copy(tutorialDone = true, hiddenHintSeen = true) } })
 }
 
-@Composable
-private fun Header(tab: Tab, offset: Int, onHistory: () -> Unit, onMenu: () -> Unit, onStream: () -> Unit, onRefresh: () -> Unit, onStatusInfo: () -> Unit) {
-    Row(Modifier.fillMaxWidth().statusBarsPadding().padding(top = offset.dp, start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Image(painterResource(R.drawable.sk_player_icon_1781932090269), null, Modifier.size(34.dp).clip(CircleShape))
-        Text(
-            when (tab) { Tab.LOCAL -> "Videos"; Tab.FOLDERS -> "Folders"; Tab.STATUSES -> "Statuses" },
-            Modifier.weight(1f).padding(start = 12.dp), fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1
-        )
-        val btn = Modifier.size(42.dp)
-        if (tab == Tab.STATUSES) {
-            IconButton(onStatusInfo, btn) { Icon(Icons.Rounded.Info, "Status saver info") }
-            IconButton(onRefresh, btn) { Icon(Icons.Rounded.Refresh, "Refresh statuses") }
-        }
-        IconButton(onHistory, btn) { Icon(Icons.Rounded.History, "History") }
-        IconButton(onStream, btn) { Icon(Icons.Rounded.Wifi, "Open network stream") }
-        IconButton(onMenu, btn) { Icon(Icons.Rounded.Menu, "Open navigation and settings") }
-    }
-}
+/** What the toolbar shows while a folder is open. */
+private class FolderHeader(val name: String, val subtitle: String, val canSort: Boolean)
 
-/** The bottom pill: main tabs. */
+/**
+ * The top bar, in the same glass as the bottom bar. It changes with the situation:
+ * selecting videos, searching, being inside a folder, or the normal tab title with its icons.
+ */
 @Composable
-private fun Dock(tab: Tab, transparent: Boolean, onSelect: (Tab) -> Unit, modifier: Modifier = Modifier) {
-    val items = listOf(Tab.LOCAL to ("Local" to Icons.Rounded.VideoLibrary), Tab.FOLDERS to ("Folders" to Icons.Rounded.Folder), Tab.STATUSES to ("Statuses" to Icons.Rounded.Photo))
-    PillBar(
-        labels = items.map { it.second.first }, icons = items.map { it.second.second },
-        selected = items.indexOfFirst { it.first == tab }, showAllLabels = false, compact = false, transparent = transparent,
-        onSelect = { onSelect(items[it].first) }, modifier = modifier.navigationBarsPadding(),
-    )
-}
-
-/** Second pill for the Folders tab (Folders / Playlists / Network). It sits right above the main dock. */
-@Composable
-private fun FoldersPill(nav: FoldersNav, transparent: Boolean, onChanged: () -> Unit, modifier: Modifier) {
-    val pages = FoldersPage.entries
-    val icons = listOf(Icons.Rounded.Folder, Icons.Rounded.PlaylistPlay, Icons.Rounded.Wifi)
-    PillBar(
-        labels = pages.map { it.label }, icons = icons, selected = pages.indexOf(nav.page), showAllLabels = true, compact = true,
-        transparent = transparent, onSelect = { nav.page = pages[it]; onChanged() }, modifier = modifier,
-    )
-}
-
-/** One pill with several options. Each option shows an icon; the label is shown for every option or only the selected one. */
-@Composable
-private fun PillBar(
-    labels: List<String>, icons: List<ImageVector>, selected: Int, showAllLabels: Boolean, compact: Boolean,
-    transparent: Boolean, onSelect: (Int) -> Unit, modifier: Modifier = Modifier,
+private fun GlassHeader(
+    tab: Tab, selection: SelectionState, folder: FolderHeader?, searchable: Boolean,
+    searchOpen: Boolean, query: String, onQuery: (String) -> Unit, onOpenSearch: () -> Unit, onCloseSearch: () -> Unit,
+    glass: NavGlass, tint: Float,
+    onFolderBack: () -> Unit, onSort: () -> Unit, onHistory: () -> Unit, onStream: () -> Unit, onRefresh: () -> Unit, onStatusInfo: () -> Unit,
+    modifier: Modifier,
 ) {
-    val primary = MaterialTheme.colorScheme.primary
-    Row(
-        modifier.fillMaxWidth().padding(horizontal = if (compact) 44.dp else 24.dp, vertical = if (compact) 4.dp else 8.dp)
-            .clip(MaterialTheme.shapes.extraLarge)
-            .background(if (transparent) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f) else MaterialTheme.colorScheme.surfaceVariant)
-            .padding(if (compact) 4.dp else 6.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly
-    ) {
-        labels.forEachIndexed { i, label ->
-            val on = i == selected
-            Row(
-                Modifier.weight(1f).clip(MaterialTheme.shapes.large)
-                    .background(if (on) primary.copy(alpha = 0.2f) else androidx.compose.ui.graphics.Color.Transparent)
-                    .clickable { onSelect(i) }.padding(vertical = if (compact) 8.dp else 10.dp),
-                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(icons[i], label, Modifier.size(if (compact) 20.dp else 24.dp), tint = if (on) primary else MaterialTheme.colorScheme.onSurfaceVariant)
-                if (showAllLabels || on) Text(label, Modifier.padding(start = 5.dp), fontSize = if (compact) 12.sp else 13.sp, maxLines = 1, color = if (on) primary else MaterialTheme.colorScheme.onSurfaceVariant)
+    val scheme = MaterialTheme.colorScheme
+    val btn = Modifier.size(42.dp)
+    GlassSurface(modifier, tint, glass) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalContentColor provides scheme.onSurface) {
+            Row(Modifier.fillMaxSize().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                when {
+                    selection.active -> {
+                        // while videos are selected, the selection tools take the place of the toolbar
+                        IconButton({ selection.clear() }, btn) { Icon(Icons.Rounded.Close, "Deselect all") }
+                        Text("${selection.ids.size} selected", Modifier.weight(1f).padding(start = 4.dp), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        IconButton({ selection.selectAll(selection.visible) }, btn) { Icon(Icons.Rounded.SelectAll, "Select all") }
+                        IconButton({ selection.actionsRequested = true }, btn) { Icon(Icons.Rounded.Tune, "Actions") }
+                    }
+                    searchOpen -> SearchField(query, if (folder != null) "Search in ${folder.name}" else if (tab == Tab.FOLDERS) "Search folders and videos" else "Search videos", onQuery, onCloseSearch)
+                    folder != null -> {
+                        IconButton(onFolderBack, btn) { Icon(Icons.Rounded.ArrowBack, "Return to Folders List") }
+                        Column(Modifier.weight(1f).padding(start = 2.dp)) {
+                            Text(folder.name, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(folder.subtitle, fontSize = 10.sp, color = scheme.onSurface.copy(alpha = 0.65f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        IconButton(onOpenSearch, btn) { Icon(Icons.Rounded.Search, "Search") }
+                        if (folder.canSort) IconButton(onSort, btn) { Icon(Icons.Rounded.Sort, "Sort videos") }
+                    }
+                    else -> {
+                        // the app logo in glass: the picture under a light sheen and a thin rim
+                        Box(Modifier.padding(start = 4.dp).size(38.dp).clip(CircleShape).border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.10f))), CircleShape)) {
+                            Image(painterResource(R.drawable.sk_player_icon_1781932090269), null, Modifier.fillMaxSize())
+                            Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.35f), Color.Transparent, Color.White.copy(alpha = 0.08f)))))
+                        }
+                        Text(
+                            when (tab) { Tab.LOCAL -> "Videos"; Tab.FOLDERS -> "Folders"; Tab.STATUSES -> "Statuses" },
+                            Modifier.weight(1f).padding(start = 12.dp), fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1
+                        )
+                        if (searchable) IconButton(onOpenSearch, btn) { Icon(Icons.Rounded.Search, "Search") }
+                        if (tab == Tab.STATUSES) {
+                            IconButton(onStatusInfo, btn) { Icon(Icons.Rounded.Info, "Status saver info") }
+                            IconButton(onRefresh, btn) { Icon(Icons.Rounded.Refresh, "Refresh statuses") }
+                        }
+                        IconButton(onHistory, btn) { Icon(Icons.Rounded.History, "History") }
+                        IconButton(onStream, btn) { Icon(Icons.Rounded.Wifi, "Open network stream") }
+                    }
+                }
             }
         }
     }
+}
+
+@Composable
+private fun RowScope.SearchField(query: String, hint: String, onQuery: (String) -> Unit, onClose: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() }; keyboard?.show() }
+    IconButton(onClose, Modifier.size(42.dp)) { Icon(Icons.Rounded.ArrowBack, "Close search") }
+    Box(Modifier.weight(1f).padding(horizontal = 4.dp), contentAlignment = Alignment.CenterStart) {
+        if (query.isEmpty()) Text(hint, color = scheme.onSurface.copy(alpha = 0.55f), fontSize = 16.sp, maxLines = 1)
+        BasicTextField(
+            value = query, onValueChange = onQuery, singleLine = true,
+            textStyle = TextStyle(color = scheme.onSurface, fontSize = 16.sp), cursorBrush = SolidColor(scheme.primary),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+            modifier = Modifier.fillMaxWidth().focusRequester(focus),
+        )
+    }
+    if (query.isNotEmpty()) IconButton({ onQuery("") }, Modifier.size(42.dp)) { Icon(Icons.Rounded.Close, "Clear search") }
+}
+
+/** The floating bar: the three tabs, with Settings on the right end. */
+@Composable
+private fun Dock(tab: Tab, settings: Settings, glass: NavGlass, tint: Float, onSelect: (Tab) -> Unit, onSettings: () -> Unit, modifier: Modifier = Modifier) {
+    val items = remember {
+        listOf(
+            PillItem("Local", Icons.Rounded.VideoLibrary, Icons.Outlined.VideoLibrary),
+            PillItem("Folders", Icons.Rounded.Folder, Icons.Outlined.Folder),
+            PillItem("Statuses", Icons.Rounded.Photo, Icons.Outlined.Photo),
+            PillItem("Settings", Icons.Rounded.Settings, Icons.Outlined.Settings),
+        )
+    }
+    val tabs = listOf(Tab.LOCAL, Tab.FOLDERS, Tab.STATUSES)
+    GlassPill(
+        items = items, selected = tabs.indexOf(tab), showLabels = false, height = 60.dp, tintAlpha = tint, glass = glass,
+        onSelect = { i -> if (i < tabs.size) onSelect(tabs[i]) else onSettings() },
+        modifier = modifier.navigationBarsPadding().padding(bottom = settings.navBottomOffset.dp).fillMaxWidth(settings.navWidth.coerceIn(0.5f, 1f)),
+    )
+}
+
+/** Second capsule for the Folders tab (Folders / Playlists / Network). It floats right above the main bar. */
+@Composable
+private fun FoldersPill(nav: FoldersNav, settings: Settings, glass: NavGlass, tint: Float, onChanged: () -> Unit, modifier: Modifier) {
+    val pages = FoldersPage.entries
+    val items = remember {
+        listOf(
+            PillItem("Folders", Icons.Rounded.Folder, Icons.Rounded.Folder),
+            PillItem("Playlists", Icons.Rounded.PlaylistPlay, Icons.Rounded.PlaylistPlay),
+            PillItem("Network", Icons.Rounded.Wifi, Icons.Rounded.Wifi),
+        )
+    }
+    GlassPill(
+        items = items, selected = pages.indexOf(nav.page), showLabels = true, height = 44.dp, tintAlpha = tint, glass = glass,
+        onSelect = { nav.page = pages[it]; onChanged() },
+        modifier = modifier.navigationBarsPadding().padding(bottom = settings.navBottomOffset.dp + 60.dp + 8.dp)
+            .fillMaxWidth((settings.navWidth - 0.12f).coerceIn(0.4f, 0.95f)),
+    )
 }
 
 /** Jump back into the last video. Subscribes to the history only while the Local tab is shown. */
@@ -352,7 +494,7 @@ private fun QuickResume(lib: LibraryViewModel, playback: PlaybackViewModel, modi
     val last = lastRecent ?: return
     val resumable = last.progressMs > 0 && last.durationMs > Repository.MIN_RESUME_DURATION_MS
     FloatingActionButton({ ask = true }, modifier.padding(end = 16.dp, bottom = 12.dp)) { Icon(Icons.Rounded.PlayArrow, "Quick resume") }
-    if (ask) AlertDialog(
+    if (ask) GlassAlertDialog(
         onDismissRequest = { ask = false }, title = { Text(last.title, maxLines = 2) },
         text = { Text(if (resumable) "You stopped at ${formatDuration(last.progressMs)}." else "Play this video again?") },
         confirmButton = {
@@ -381,7 +523,7 @@ private fun StreamDialog(onPlay: (String, String) -> Unit, onDismiss: () -> Unit
     var url by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
     var bad by remember { mutableStateOf(false) }
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss, title = { Text("Network stream") },
         text = {
             Column {

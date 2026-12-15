@@ -127,4 +127,14 @@ abstract class LibraryDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun putStream(s: SavedStream)
     @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun putStreams(s: List<SavedStream>)
     @Query("DELETE FROM stream") abstract suspend fun clearStreams()
+
+    // ---- played (new dot) and favourites ----
+    /** Everything opened in the player, plus everything in history (older installs had no "played" table). */
+    @Query("SELECT uri FROM played UNION SELECT uri FROM recent")
+    abstract fun playedUris(): Flow<List<String>>
+    @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun putPlayed(p: PlayedVideo)
+
+    @Query("SELECT uri FROM favorite ORDER BY addedAt DESC") abstract fun favoriteUris(): Flow<List<String>>
+    @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun putFavorite(f: FavoriteVideo)
+    @Query("DELETE FROM favorite WHERE uri = :uri") abstract suspend fun dropFavorite(uri: String)
 }

@@ -2,6 +2,8 @@ package com.example.core.settings
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.content.res.Configuration
+import android.os.Build
 import java.security.MessageDigest
 import java.security.SecureRandom
 import kotlinx.coroutines.CoroutineScope
@@ -21,8 +23,8 @@ import kotlinx.coroutines.launch
  * - Disk writes are debounced into one batched commit, so dragging a slider never hammers storage.
  */
 class SettingsStore(context: Context) {
-    private val prefs: SharedPreferences =
-        context.applicationContext.getSharedPreferences("sk_settings", Context.MODE_PRIVATE)
+    private val appContext: Context = context.applicationContext
+    private val prefs: SharedPreferences = appContext.getSharedPreferences("sk_settings", Context.MODE_PRIVATE)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var saveJob: Job? = null
 
@@ -42,12 +44,26 @@ class SettingsStore(context: Context) {
         write(_state.value)
     }
 
+    private fun systemDark(): Boolean =
+        (appContext.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+
     fun resetLook() = update {
+        val d = Settings()
         it.copy(
-            theme = ThemeMode.SYSTEM, wallpaperUri = null, fontUri = null, cornerRadius = 20,
-            toolbarOffset = 0, transparentNav = true, uiBlur = false, navButtonOpacity = 0.15f,
-            appBgOpacity = 0.55f, playerBgOpacity = 0.70f
+            theme = if (systemDark()) ThemeMode.AMOLED else ThemeMode.DAY, colorSource = ColorSource.DEFAULT,
+            wallpaperUri = null, wallpaperSeed = 0, fontUri = null, cornerRadius = d.cornerRadius,
+            toolbarOffset = 0, navButtonOpacity = d.navButtonOpacity, appBgOpacity = d.appBgOpacity, playerBgOpacity = d.playerBgOpacity,
         )
+    }
+
+    fun resetNavBar() = update {
+        val d = Settings()
+        it.copy(navBlur = d.navBlur, navTransparency = d.navTransparency, navBottomOffset = d.navBottomOffset, navWidth = d.navWidth)
+    }
+
+    fun resetGlass() = update {
+        val d = Settings()
+        it.copy(glassOn = d.glassOn, glassBlur = d.glassBlur, glassTransparency = d.glassTransparency)
     }
 
     // ---- security ----
@@ -102,22 +118,48 @@ class SettingsStore(context: Context) {
     private inline fun <reified E : Enum<E>> SharedPreferences.enum(key: String, def: E): E =
         runCatching { enumValueOf<E>(getString(key, def.name) ?: def.name) }.getOrDefault(def)
 
+    /** Old installs stored one of twelve themes. They become Day / Dark / AMOLED; a fresh install follows the phone once. */
+    private fun readTheme(p: SharedPreferences): ThemeMode = when (p.getString("theme", null)) {
+        null, "SYSTEM" -> if (systemDark()) ThemeMode.AMOLED else ThemeMode.DAY
+        "DAY", "LIGHT", "BASIC_LIGHT", "MY_THEME_LIGHT", "DAWN_GLOW", "OCEAN_BREEZE", "SPRING_MORNING" -> ThemeMode.DAY
+        "AMOLED" -> ThemeMode.AMOLED
+        else -> ThemeMode.DARK
+    }
+
+    /** Old "System" and "My Theme" used the phone's dynamic colours, so they become Material You (Android 12+). */
+    private fun readColorSource(p: SharedPreferences): ColorSource {
+        if (p.contains("color_source")) return p.enum("color_source", ColorSource.DEFAULT)
+        val old = p.getString("theme", null)
+        val dynamic = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+        return if (dynamic && (old == null || old == "SYSTEM" || old == "MY_THEME" || old == "MY_THEME_LIGHT")) ColorSource.MATERIAL_YOU else ColorSource.DEFAULT
+    }
+
     private fun read(): Settings {
         val d = Settings()
         val p = prefs
         return Settings(
-            theme = p.enum("theme", d.theme),
+            theme = readTheme(p),
+            colorSource = readColorSource(p),
             wallpaperUri = p.getString("wallpaper", null),
+            wallpaperSeed = p.getInt("wallpaper_seed", d.wallpaperSeed),
             fontUri = p.getString("font", null),
             cornerRadius = p.getInt("corner", d.cornerRadius),
             toolbarOffset = p.getInt("toolbar_offset", d.toolbarOffset),
-            transparentNav = p.getBoolean("transparent_nav", d.transparentNav),
-            uiBlur = p.getBoolean("ui_blur", d.uiBlur),
             navButtonOpacity = p.getFloat("nav_opacity", d.navButtonOpacity),
             appBgOpacity = p.getFloat("app_bg_opacity", d.appBgOpacity),
+            navBlur = p.getFloat("nav_blur", d.navBlur),
+            navTransparency = p.getFloat("nav_transparency", d.navTransparency),
+            navBottomOffset = p.getInt("nav_bottom", d.navBottomOffset),
+            navWidth = p.getFloat("nav_width", d.navWidth),
+            playerStatusBar = p.getBoolean("player_status_bar", d.playerStatusBar),
+            tutorialDone = p.getBoolean("tutorial_done", d.tutorialDone),
+            libraryBaselineMs = p.getLong("library_baseline", d.libraryBaselineMs),
+            glassOn = p.getBoolean("glass_on", d.glassOn),
+            glassBlur = p.getFloat("glass_blur", d.glassBlur),
+            glassTransparency = p.getFloat("glass_transparency", d.glassTransparency),
             gallerySort = p.enum("gallery_sort", d.gallerySort),
             folderSort = p.enum("folder_sort", d.folderSort),
-            gridSize = p.getInt("grid", d.gridSize),
+            gridSize = p.getInt("grid", d.gridSize).coerceIn(1, 3),   // the 4-column layout was removed
             folderOrder = (p.getString("folder_order", "") ?: "").split('\n').filter { it.isNotEmpty() },
             swipeTabs = p.getBoolean("swipe_tabs", d.swipeTabs),
             vibration = p.getBoolean("vibration", d.vibration),
@@ -126,6 +168,7 @@ class SettingsStore(context: Context) {
             playerBgOpacity = p.getFloat("player_bg_opacity", d.playerBgOpacity),
             seekStyle = p.enum("seek_style", d.seekStyle),
             videoFilter = p.getString("filter", d.videoFilter) ?: d.videoFilter,
+            videoEnhance = p.getInt("enhance", d.videoEnhance).coerceIn(0, 3),
             resizeMode = p.getInt("resize", d.resizeMode),
             autoRotate = p.getBoolean("auto_rotate", d.autoRotate),
             autoPlayNext = p.getBoolean("auto_next", d.autoPlayNext),
@@ -155,14 +198,24 @@ class SettingsStore(context: Context) {
     private fun write(s: Settings) {
         prefs.edit()
             .putString("theme", s.theme.name)
+            .putString("color_source", s.colorSource.name)
             .putString("wallpaper", s.wallpaperUri)
+            .putInt("wallpaper_seed", s.wallpaperSeed)
             .putString("font", s.fontUri)
             .putInt("corner", s.cornerRadius)
             .putInt("toolbar_offset", s.toolbarOffset)
-            .putBoolean("transparent_nav", s.transparentNav)
-            .putBoolean("ui_blur", s.uiBlur)
             .putFloat("nav_opacity", s.navButtonOpacity)
             .putFloat("app_bg_opacity", s.appBgOpacity)
+            .putFloat("nav_blur", s.navBlur)
+            .putFloat("nav_transparency", s.navTransparency)
+            .putInt("nav_bottom", s.navBottomOffset)
+            .putFloat("nav_width", s.navWidth)
+            .putBoolean("player_status_bar", s.playerStatusBar)
+            .putBoolean("tutorial_done", s.tutorialDone)
+            .putLong("library_baseline", s.libraryBaselineMs)
+            .putBoolean("glass_on", s.glassOn)
+            .putFloat("glass_blur", s.glassBlur)
+            .putFloat("glass_transparency", s.glassTransparency)
             .putString("gallery_sort", s.gallerySort.name)
             .putString("folder_sort", s.folderSort.name)
             .putInt("grid", s.gridSize)
@@ -174,6 +227,7 @@ class SettingsStore(context: Context) {
             .putFloat("player_bg_opacity", s.playerBgOpacity)
             .putString("seek_style", s.seekStyle.name)
             .putString("filter", s.videoFilter)
+            .putInt("enhance", s.videoEnhance)
             .putInt("resize", s.resizeMode)
             .putBoolean("auto_rotate", s.autoRotate)
             .putBoolean("auto_next", s.autoPlayNext)

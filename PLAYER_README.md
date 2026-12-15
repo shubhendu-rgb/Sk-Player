@@ -1,54 +1,58 @@
-# Sk Player rewrite: Stage 2 (player)
+# Sk Player — Player Architecture
 
 Source: `app/src/main/java/com/example/player/`
 
-| File | Job |
+<div align="center">
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="assets/screenshots/player-controls.jpg" alt="Player HUD" width="420" /><br />
+      <sub>Fullscreen HUD & Squiggly Seek Bar</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="assets/screenshots/player-filters.jpg" alt="Filters and Auto Enhance" width="420" /><br />
+      <sub>Auto Enhance & 15 GPU Colour Filters</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="assets/screenshots/player-queue.jpg" alt="Queue Panel" width="420" /><br />
+      <sub>Queue Panel & Auto Play Next</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="assets/screenshots/player-audio-effects.jpg" alt="Audio Effects Panel" width="420" /><br />
+      <sub>Audio Effects, 200% Boost & 3D Audio</sub>
+    </td>
+  </tr>
+</table>
+</div>
+
+## Modules
+
+| File | Responsibility |
 |---|---|
-| `PlayerEngine.kt` | ExoPlayer, track selector, browser-like headers, buffers sized for low-RAM phones |
-| `PlayerSession.kt` | All player state and actions. Created on open, released on close. Also `PlayerHost` for volume keys, PiP and lifecycle |
-| `AudioFx.kt` | Equalizer, bass boost, 3D audio, volume boost. Created only while a video is open |
-| `Filters.kt` | 14 colour filters, applied to the video surface on the GPU |
-| `ScrubPreview.kt` | Frame above the seek bar while scrubbing. On demand, small LRU, no files |
-| `PlayerNotifications.kt` | MediaSession and notification with Previous / Play-Pause / Next |
-| `PipHelper.kt` | Picture-in-Picture with the same three buttons |
-| `PlayerGestures.kt` | One handler for tap, double tap, hold, scrub, brightness, volume, pinch |
-| `SeekBars.kt` | 4 seek bar styles (Default, Wavy, Slim, Squiggly), fills only |
-| `PlayerDesigns.kt` | 6 designs as colour and shape tables |
-| `PlayerPanels.kt` | Speed, Effects, Tracks, Subtitles, Filters, Quality and Codec, More |
-| `PlayerScreen.kt` | The screen that ties everything together |
+| `PlayerEngine.kt` | Media3 ExoPlayer setup, `DefaultTrackSelector`, browser-like HTTP headers, adaptive buffers sized for low-RAM devices, and separate stream merging (used for YouTube adaptive streams) |
+| `PlayerSession.kt` | Owns active player state and actions (created when opening a video, fully released on close), plus `PlayerHost` for hardware volume keys, PiP state, and lifecycle pauses |
+| `AudioFx.kt` | `LoudnessEnhancer` (up to 200% volume boost), multi-band `Equalizer`, `BassBoost`, and `Virtualizer` (3D Audio); attached only while a video is open |
+| `Filters.kt` | 4-level **Auto Enhance** (*Off*, *Low*, *Medium*, *High*) with AGSL `RuntimeShader` sharpening on Android 13+, stackable with **15 GPU colour filters** |
+| `CustomSubtitles.kt` | Sideloads and persists external `.srt`, `.vtt`, `.ass`, `.ssa`, and `.ttml` subtitle files per video (up to 5 MB) |
+| `ScrubPreview.kt` | On-demand video frame preview shown above the seek bar while scrubbing local videos (small in-memory LRU, no disk sprite sheets) |
+| `PlayerNotifications.kt` | Active `MediaSession` and playback notification with Previous / Play-Pause / Next controls |
+| `PipHelper.kt` | Picture-in-Picture window with Previous / Play-Pause / Next remote actions |
+| `PlayerGestures.kt` | Unified pointer gesture handler for tap, double-tap seek, press-and-hold speed boost, horizontal scrub, left-side brightness (with 0% auto-brightness return), right-side volume, and pinch resize |
+| `SeekBars.kt` | 4 seek bar styles (*Default*, *Wavy*, *Slim*, *Squiggly*) animated only while playing with controls visible |
+| `PlayerDesigns.kt` | 6 player HUD themes (*Midnight*, *Minimal HUD*, *Classic Dark*, *Neon Dream*, *Material You*, *Solar Burst*) |
+| `PlayerPanels.kt` | Frosted glass side panels (landscape) / bottom sheets (portrait) tinted from the video's thumbnail: **Queue**, **Speed**, **Audio Effects**, **Tracks**, **Subtitles**, **Filters**, **Quality & Codec**, and **More** |
+| `PlayerScreen.kt` | Ties video surface, filters/sharpening, gestures, HUD controls, scrub preview, subtitles, and panels together |
 
-## Wiring (done in stage 3 when MainActivity is rewritten)
-```kotlin
-// show the player
-val pb by playbackVm.state.collectAsStateWithLifecycle()
-pb.current?.let { item ->
-    PlayerScreen(
-        item = item, startMs = pb.startPositionMs,
-        hasPrevious = pb.hasPrevious, hasNext = pb.hasNext,
-        settingsStore = graph.settings,
-        onPrevious = playbackVm::previous, onNext = playbackVm::next,
-        onEnded = { playbackVm.onEnded(settings.autoPlayNext) },
-        onProgress = playbackVm::saveProgress,
-        onClose = playbackVm::stop,
-    )
-}
+## Design & Behaviour Notes
 
-// MainActivity
-override fun onKeyDown(code: Int, e: KeyEvent): Boolean =
-    if ((code == KEYCODE_VOLUME_UP || code == KEYCODE_VOLUME_DOWN) && PlayerHost.onVolumeKey(code == KEYCODE_VOLUME_UP)) true
-    else super.onKeyDown(code, e)
-override fun onUserLeaveHint() { PlayerHost.onUserLeaveHint(this) }
-override fun onPictureInPictureModeChanged(isInPip: Boolean, c: Configuration) {
-    super.onPictureInPictureModeChanged(isInPip, c); PlayerHost.onPipChanged(isInPip)
-}
-```
-Manifest: `android:supportsPictureInPicture="true"` on the activity (already present in the old manifest).
+- **Zero background overhead**: ExoPlayer, `MediaSession`, notification, audio effects, and scrub frame retriever are created on player open and released immediately when closed.
+- **Smart resume**: Playback progress is recorded periodically and on close; videos longer than 5 minutes automatically resume from their saved position, while videos 5 minutes or shorter always start from `0:00`.
+- **Subtitle sync**: Supports live delay adjustment from `0 ms` to `+10,000 ms` (later only, as cues arrive at presentation time), vertical offset positioning, 6 text colours, background box, and text outline.
+- **Quality & codec limits**: *Auto / 1080p / 720p / 480p / 360p* and *H.264 (AVC) / H.265 (HEVC)* preferences apply to adaptive network streams and resolved YouTube videos.
+- **Low-RAM friendly buffers**: `10–20 s` on low-RAM phones (`20–40 s` on standard devices).
 
-## Changes you should know about
-- Subtitle delay now really works, but only "later" (0 to +10 s). The old control changed a number that was never applied. "Earlier" is not possible because cues arrive live at their display time.
-- Filters: the old code defined 14 filters but only 6 were reachable. All 14 are now in the Filters panel.
-- Quality limit (Auto/1080p/720p/480p/360p) and codec preference (H.264/H.265) are kept in the Quality & Codec panel. These apply to adaptive streams only, as before.
-- Scrub preview is generated on demand instead of building a sprite sheet on disk.
-- Buffers are 10-20 s on low-RAM phones (was a fixed 50 s).
-- Seek bar animation runs only while playing with controls visible.
-- The notification, MediaSession, audio effects and scrub retriever exist only while the player is open.
+---
+
+[← Back to main README](README.md)

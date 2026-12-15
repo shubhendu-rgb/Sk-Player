@@ -1,24 +1,29 @@
-# YouTube links (personal use)
+# YouTube Links (Personal Use)
 
-Paste a YouTube link in **Folders > Network** (or the Wi-Fi icon in the toolbar) and press Play.
-Works with youtube.com, youtu.be, m.youtube.com, shorts and live links.
+Paste any YouTube link in **Folders → Network** (or tap the **Wi-Fi** icon in the floating top bar) and press **Play**.
+Supports `youtube.com`, `youtu.be`, `m.youtube.com`, Shorts, and live stream links.
 
-## How it works
-- `core/youtube/YoutubeResolver.kt` asks the NewPipe Extractor library (v0.27.1) for the stream addresses.
-- Video and audio come as separate streams; the player merges them. Quality follows the Quality panel
-  (Auto = 720p on low-RAM phones, 1080p otherwise).
-- If the separate pair is refused, it automatically retries with one combined stream (usually 360p).
-- Live streams play through HLS. Videos watched for more than a minute appear in History and resume.
-- Nothing is downloaded or saved. Streaming only.
+## How It Works
 
-## When it stops working
-YouTube changes often and the extractor must follow. If you see "Could not read this YouTube link":
-1. Open https://github.com/TeamNewPipe/NewPipeExtractor/releases and find the newest tag.
-2. In `app/build.gradle.kts` change `NewPipeExtractor:v0.27.1` to that tag.
-3. Sync and rebuild.
-Libraries on JitPack are built on request, so the first sync of a new tag can take a few minutes.
+- `core/youtube/YoutubeResolver.kt` resolves playable stream URLs using **NewPipe Extractor (`v0.27.1`)** over OkHttp (`SkDownloader.kt`).
+- Standard videos merge separate adaptive video and audio streams in Media3 ExoPlayer. Maximum resolution follows the player's **Quality & Codec** panel (*Auto* defaults to `720p` on low-RAM phones and `1080p` otherwise).
+- If the adaptive pair is refused, the player automatically falls back to a combined muxed stream.
+- Live streams play over **HLS**. Videos watched for over a minute appear in **Watch History** (and videos longer than 5 minutes resume where you left off).
+- Streaming only — nothing is downloaded to disk.
+
+## Updating the Extractor
+
+YouTube periodically updates its playback endpoints. If YouTube links stop resolving:
+
+1. Check the latest release tag at [TeamNewPipe/NewPipeExtractor Releases](https://github.com/TeamNewPipe/NewPipeExtractor/releases).
+2. Update `com.github.teamnewpipe:NewPipeExtractor:v0.27.1` in `app/build.gradle.kts` to the newest tag.
+3. Sync Gradle and rebuild. *(JitPack builds new tags on first request, which can take a couple of minutes.)*
 
 ## Notes
-- NewPipe Extractor is GPL-3.0 licensed. That is fine for personal use. If you ever share the app, the app must follow GPL-3.0.
-- YouTube's terms do not allow third-party players. This is for your own use only.
-- Age-restricted, private, members-only and some music videos cannot be played without signing in.
+
+- **License**: NewPipe Extractor is licensed under **GPL-3.0**. Personal use is unaffected; distributing builds requires compliance with GPL-3.0.
+- **Terms & Limitations**: Intended for personal use only. Age-restricted, private, members-only, and certain music videos cannot be resolved without signing in.
+
+---
+
+[← Back to main README](README.md)

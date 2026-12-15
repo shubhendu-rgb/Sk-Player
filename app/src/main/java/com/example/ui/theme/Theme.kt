@@ -2,7 +2,6 @@ package com.example.ui.theme
 
 import android.app.Activity
 import android.os.Build
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
@@ -23,33 +22,69 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+import androidx.compose.ui.graphics.lerp
+import com.example.core.settings.ColorSource
+import com.example.core.settings.Settings
 import com.example.core.settings.ThemeMode
 import java.io.File
 
-private fun light(primary: Long, onPrimary: Long, secondary: Long, onSecondary: Long, bg: Long, text: Long, variant: Long, onVariant: Long, surface: Long = 0xFFFFFFFF) =
-    lightColorScheme(
-        primary = Color(primary), onPrimary = Color(onPrimary), secondary = Color(secondary), onSecondary = Color(onSecondary),
-        background = Color(bg), onBackground = Color(text), surface = Color(surface), onSurface = Color(text),
-        surfaceVariant = Color(variant), onSurfaceVariant = Color(onVariant),
-    )
+private val PureLight = lightColorScheme(
+    primary = Color(0xFF6200EE), onPrimary = Color.White, secondary = Color(0xFF495057), onSecondary = Color(0xFF212529),
+    background = Color(0xFFF8F9FA), onBackground = Color(0xFF212529), surface = Color.White, onSurface = Color(0xFF212529),
+    surfaceVariant = Color(0xFFE9ECEF), onSurfaceVariant = Color(0xFF495057),
+)
 
-private fun dark(primary: Long, onPrimary: Long, secondary: Long, onSecondary: Long, bg: Long, text: Long, surface: Long, variant: Long, onVariant: Long) =
-    darkColorScheme(
-        primary = Color(primary), onPrimary = Color(onPrimary), secondary = Color(secondary), onSecondary = Color(onSecondary),
-        background = Color(bg), onBackground = Color(text), surface = Color(surface), onSurface = Color(text),
-        surfaceVariant = Color(variant), onSurfaceVariant = Color(onVariant),
-    )
+private val Elegant = darkColorScheme(
+    primary = Color(0xFF73E0C0), onPrimary = Color(0xFF06251D), secondary = Color(0xFFA8BCB7), onSecondary = Color(0xFFEAF4F1),
+    background = Color(0xFF0B1114), onBackground = Color(0xFFEAF4F1), surface = Color(0xFF111B1F), onSurface = Color(0xFFEAF4F1),
+    surfaceVariant = Color(0xFF1A292D), onSurfaceVariant = Color(0xFFA8BCB7),
+)
 
-private val PureLight = light(0xFF6200EE, 0xFFFFFFFF, 0xFF495057, 0xFF212529, 0xFFF8F9FA, 0xFF212529, 0xFFE9ECEF, 0xFF495057)
-private val BasicLight = light(0xFF000000, 0xFFFFFFFF, 0xFF495057, 0xFF000000, 0xFFFFFFFF, 0xFF000000, 0xFFF1F3F4, 0xFF000000)
-private val DawnGlow = light(0xFFFF7043, 0xFFFFFFFF, 0xFFFFB74D, 0xFF3E2723, 0xFFFFF3E0, 0xFF3E2723, 0xFFFFE0B2, 0xFF5D4037)
-private val OceanBreeze = light(0xFF26A69A, 0xFFFFFFFF, 0xFF4DD0E1, 0xFF004D40, 0xFFE0F2F1, 0xFF004D40, 0xFFB2DFDB, 0xFF00695C)
-private val SpringMorning = light(0xFF66BB6A, 0xFFFFFFFF, 0xFFFFCA28, 0xFF1B5E20, 0xFFF1F8E9, 0xFF1B5E20, 0xFFDCEDC8, 0xFF33691E)
-private val Elegant = dark(0xFF73E0C0, 0xFF06251D, 0xFFA8BCB7, 0xFFEAF4F1, 0xFF0B1114, 0xFFEAF4F1, 0xFF111B1F, 0xFF1A292D, 0xFFA8BCB7)
-private val Cosmic = dark(0xFF88C0D0, 0xFF2E3440, 0xFFD8DEE9, 0xFFECEFF4, 0xFF1E222A, 0xFFECEFF4, 0xFF242936, 0xFF2E3440, 0xFFECEFF4)
-private val Amber = dark(0xFFFFB300, 0xFF3E2723, 0xFFEAD2C6, 0xFFFBEFEA, 0xFF1B1512, 0xFFFBEFEA, 0xFF241C18, 0xFF2E241E, 0xFFEAD2C6)
-private val Forest = dark(0xFF81C784, 0xFF1B5E20, 0xFFD2E6D8, 0xFFEDF5EF, 0xFF111713, 0xFFEDF5EF, 0xFF18221B, 0xFF223026, 0xFFD2E6D8)
-private val Purple = dark(0xFFBB86FC, 0xFF3700B3, 0xFFDFD1F0, 0xFFF3EEFA, 0xFF14111B, 0xFFF3EEFA, 0xFF1E1929, 0xFF2A223A, 0xFFDFD1F0)
+/** AMOLED: true black behind everything so the pixels switch off. Accent colours are kept. */
+private fun ColorScheme.toAmoled(): ColorScheme = copy(
+    background = Color.Black, surface = Color.Black,
+    surfaceVariant = lerp(surfaceVariant, Color.Black, 0.6f),
+    surfaceContainerLowest = Color.Black, surfaceContainerLow = Color(0xFF080808), surfaceContainer = Color(0xFF0E0E0E),
+    surfaceContainerHigh = Color(0xFF141414), surfaceContainerHighest = Color(0xFF1A1A1A),
+    surfaceDim = Color.Black, surfaceBright = Color(0xFF1F1F1F),
+)
+
+private fun hsv(h: Float, s: Float, v: Float): Color =
+    Color(android.graphics.Color.HSVToColor(floatArrayOf(((h % 360f) + 360f) % 360f, s.coerceIn(0f, 1f), v.coerceIn(0f, 1f))))
+
+/** Builds a full colour scheme from one colour (the wallpaper colour). Plain maths, runs once per change. */
+private fun schemeFromSeed(seed: Int, dark: Boolean): ColorScheme {
+    val h = FloatArray(3).also { android.graphics.Color.colorToHSV(seed, it) }
+    val hue = h[0]
+    val sat = h[1].coerceIn(0.30f, 0.85f)
+    return if (dark) darkColorScheme(
+        primary = hsv(hue, sat * 0.55f, 0.96f), onPrimary = hsv(hue, sat, 0.20f),
+        primaryContainer = hsv(hue, sat, 0.38f), onPrimaryContainer = hsv(hue, 0.20f, 1f),
+        secondary = hsv(hue + 25f, sat * 0.35f, 0.86f), onSecondary = hsv(hue + 25f, sat * 0.6f, 0.2f),
+        secondaryContainer = hsv(hue + 25f, sat * 0.40f, 0.32f), onSecondaryContainer = hsv(hue + 25f, 0.15f, 0.95f),
+        tertiary = hsv(hue + 70f, sat * 0.5f, 0.9f), onTertiary = hsv(hue + 70f, sat, 0.2f),
+        background = hsv(hue, sat * 0.35f, 0.09f), onBackground = hsv(hue, 0.06f, 0.93f),
+        surface = hsv(hue, sat * 0.35f, 0.10f), onSurface = hsv(hue, 0.06f, 0.93f),
+        surfaceVariant = hsv(hue, sat * 0.30f, 0.22f), onSurfaceVariant = hsv(hue, 0.12f, 0.80f),
+        outline = hsv(hue, 0.15f, 0.60f), outlineVariant = hsv(hue, sat * 0.25f, 0.30f),
+        surfaceContainerLowest = hsv(hue, sat * 0.35f, 0.06f), surfaceContainerLow = hsv(hue, sat * 0.35f, 0.11f),
+        surfaceContainer = hsv(hue, sat * 0.33f, 0.13f), surfaceContainerHigh = hsv(hue, sat * 0.32f, 0.17f),
+        surfaceContainerHighest = hsv(hue, sat * 0.30f, 0.21f),
+    ) else lightColorScheme(
+        primary = hsv(hue, sat, 0.55f), onPrimary = Color.White,
+        primaryContainer = hsv(hue, sat * 0.25f, 1f), onPrimaryContainer = hsv(hue, sat, 0.25f),
+        secondary = hsv(hue + 25f, sat * 0.45f, 0.45f), onSecondary = Color.White,
+        secondaryContainer = hsv(hue + 25f, sat * 0.18f, 0.96f), onSecondaryContainer = hsv(hue + 25f, sat * 0.5f, 0.2f),
+        tertiary = hsv(hue + 70f, sat * 0.6f, 0.5f), onTertiary = Color.White,
+        background = hsv(hue, sat * 0.06f, 0.99f), onBackground = hsv(hue, 0.25f, 0.12f),
+        surface = hsv(hue, sat * 0.05f, 0.99f), onSurface = hsv(hue, 0.25f, 0.12f),
+        surfaceVariant = hsv(hue, sat * 0.15f, 0.92f), onSurfaceVariant = hsv(hue, 0.20f, 0.30f),
+        outline = hsv(hue, 0.15f, 0.50f), outlineVariant = hsv(hue, sat * 0.15f, 0.80f),
+        surfaceContainerLowest = Color.White, surfaceContainerLow = hsv(hue, sat * 0.05f, 0.97f),
+        surfaceContainer = hsv(hue, sat * 0.08f, 0.95f), surfaceContainerHigh = hsv(hue, sat * 0.10f, 0.93f),
+        surfaceContainerHighest = hsv(hue, sat * 0.12f, 0.91f),
+    )
+}
 
 private fun Typography.withFont(f: FontFamily) = copy(
     displayLarge = displayLarge.copy(fontFamily = f), displayMedium = displayMedium.copy(fontFamily = f), displaySmall = displaySmall.copy(fontFamily = f),
@@ -59,29 +94,27 @@ private fun Typography.withFont(f: FontFamily) = copy(
     labelLarge = labelLarge.copy(fontFamily = f), labelMedium = labelMedium.copy(fontFamily = f), labelSmall = labelSmall.copy(fontFamily = f),
 )
 
+/**
+ * Theme type (Day / Dark / AMOLED) decides light or dark and how black the surfaces are.
+ * Colour source decides the accents: the app's own colours, Material You (the phone wallpaper, Android 12+), or the photo picked as app background.
+ * The scheme is built once per change and remembered, so theming costs nothing while the app runs.
+ */
 @Composable
-fun SkTheme(mode: ThemeMode, fontPath: String?, cornerRadius: Int, content: @Composable () -> Unit) {
+fun SkTheme(settings: Settings, content: @Composable () -> Unit) {
     val context = LocalContext.current
-    val systemDark = isSystemInDarkTheme()
-    val dynamic = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val isDark = when (mode) {
-        ThemeMode.SYSTEM -> systemDark
-        ThemeMode.LIGHT, ThemeMode.BASIC_LIGHT, ThemeMode.MY_THEME_LIGHT, ThemeMode.DAWN_GLOW, ThemeMode.OCEAN_BREEZE, ThemeMode.SPRING_MORNING -> false
-        else -> true
-    }
-    val scheme: ColorScheme = when (mode) {
-        ThemeMode.SYSTEM -> if (dynamic) (if (systemDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)) else if (systemDark) Elegant else PureLight
-        ThemeMode.LIGHT -> PureLight
-        ThemeMode.BASIC_LIGHT -> BasicLight
-        ThemeMode.MY_THEME_LIGHT -> if (dynamic) dynamicLightColorScheme(context) else PureLight
-        ThemeMode.DAWN_GLOW -> DawnGlow
-        ThemeMode.OCEAN_BREEZE -> OceanBreeze
-        ThemeMode.SPRING_MORNING -> SpringMorning
-        ThemeMode.COSMIC -> Cosmic
-        ThemeMode.AMBER -> Amber
-        ThemeMode.FOREST -> Forest
-        ThemeMode.PURPLE -> Purple
-        ThemeMode.MY_THEME -> if (dynamic) dynamicDarkColorScheme(context) else Elegant
+    val mode = settings.theme
+    val fontPath = settings.fontUri
+    val cornerRadius = settings.cornerRadius
+    val isDark = mode != ThemeMode.DAY
+    val dynamicOk = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val scheme: ColorScheme = remember(mode, settings.colorSource, settings.wallpaperSeed, dynamicOk) {
+        val base = when {
+            settings.colorSource == ColorSource.MATERIAL_YOU && dynamicOk ->
+                if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            settings.colorSource == ColorSource.WALLPAPER && settings.wallpaperSeed != 0 -> schemeFromSeed(settings.wallpaperSeed, isDark)
+            else -> if (isDark) Elegant else PureLight
+        }
+        if (mode == ThemeMode.AMOLED) base.toAmoled() else base
     }
     val family = remember(fontPath) { fontPath?.let { p -> File(p).takeIf { it.exists() }?.let { runCatching { FontFamily(Font(it)) }.getOrNull() } } }
     val typography = remember(family) { if (family != null) Typography().withFont(family) else Typography() }
@@ -111,8 +144,5 @@ fun SkTheme(mode: ThemeMode, fontPath: String?, cornerRadius: Int, content: @Com
 }
 
 val ThemeLabels: List<Pair<ThemeMode, String>> = listOf(
-    ThemeMode.SYSTEM to "System",
-    ThemeMode.LIGHT to "Pure Light", ThemeMode.BASIC_LIGHT to "Basic Light", ThemeMode.MY_THEME_LIGHT to "My Theme (Light)",
-    ThemeMode.DAWN_GLOW to "Dawn Glow", ThemeMode.OCEAN_BREEZE to "Ocean Breeze", ThemeMode.SPRING_MORNING to "Spring Morning",
-    ThemeMode.COSMIC to "Cosmic", ThemeMode.AMBER to "Amber", ThemeMode.FOREST to "Forest", ThemeMode.PURPLE to "Purple", ThemeMode.MY_THEME to "My Theme",
+    ThemeMode.DAY to "Day", ThemeMode.DARK to "Dark", ThemeMode.AMOLED to "AMOLED",
 )

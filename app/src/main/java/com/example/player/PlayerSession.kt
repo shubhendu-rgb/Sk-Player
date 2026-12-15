@@ -32,7 +32,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class Panel { NONE, MORE, SPEED, EFFECTS, TRACKS, SUBTITLES, FILTERS, QUALITY }
+enum class Panel { NONE, MORE, SPEED, EFFECTS, TRACKS, SUBTITLES, FILTERS, QUALITY, QUEUE }
 
 class TrackOption(val type: Int, val groupIndex: Int, val trackIndex: Int, val label: String, val detail: String, val selected: Boolean)
 
@@ -109,6 +109,12 @@ class PlayerSession(
     private var speedBeforeHold = 1f
     private val originalOrientation = activity.requestedOrientation
     var onEndedCallback: (() -> Boolean)? = null
+    // queue list, favourite heart (filled by the player screen)
+    var queue by mutableStateOf<List<PlayItem>>(emptyList())
+    var queueIndex by mutableIntStateOf(-1)
+    var onPlayAtCallback: ((Int) -> Unit)? = null
+    var isFavorite by mutableStateOf(false)
+    var onToggleFavoriteCallback: (() -> Unit)? = null
     var onPreviousCallback: (() -> Unit)? = null
     var onNextCallback: (() -> Unit)? = null
     var hasPrevious by mutableStateOf(false)
@@ -306,6 +312,7 @@ class PlayerSession(
     fun scrubStart() {
         if (durationMs <= 0 || item?.isLive == true) return
         scrubbing = true; scrubPositionMs = player.currentPosition
+        scrubPreview?.begin(durationMs)   // opens the file and makes the spread-out pictures while the finger moves
         wasPlayingBeforeScrub = player.isPlaying; player.pause()
     }
     fun scrubTo(ms: Long) {
@@ -323,12 +330,39 @@ class PlayerSession(
     }
 
     // ---- brightness and volume ----
+    private var brightnessPull = 0f          // extra downward swipe collected while already at the lowest level
+    private var brightnessAutoLatch = false  // the swipe that switched to auto must not push the brightness down again
+
+    /**
+     * Swipe up/down on the left side. Goes down to the lowest level (0%). Keep swiping down from 0% and the video
+     * switches to automatic brightness (the phone's own level / adaptive brightness), like the YouTube app does.
+     */
     fun adjustBrightness(delta: Float) {
+        if (brightnessAutoLatch) { if (delta <= 0f) return else brightnessAutoLatch = false }
+        val atLowest = brightness in 0f..(MIN_BRIGHTNESS + 0.001f)
+        if (atLowest && delta < 0f) {
+            brightnessPull += delta
+            if (brightnessPull < -AUTO_PULL) setAutoBrightness() else showHud("Brightness 0%")
+            return
+        }
+        brightnessPull = 0f
         val base = if (brightness < 0) systemBrightness() else brightness
-        brightness = (base + delta).coerceIn(0.02f, 1f)
+        brightness = (base + delta).coerceIn(MIN_BRIGHTNESS, 1f)
         activity.window.attributes = activity.window.attributes.apply { screenBrightness = brightness }
-        showHud("Brightness ${(brightness * 100).toInt()}%")
+        val percent = (((brightness - MIN_BRIGHTNESS) / (1f - MIN_BRIGHTNESS)) * 100f).toInt()
+        showHud("Brightness $percent%")
     }
+
+    private fun setAutoBrightness() {
+        brightness = -1f
+        brightnessPull = 0f
+        brightnessAutoLatch = true
+        activity.window.attributes = activity.window.attributes.apply { screenBrightness = -1f } // -1 = follow the system
+        showHud("Auto brightness")
+    }
+
+    /** The finger left the screen after a vertical swipe. */
+    fun brightnessGestureEnd() { brightnessPull = 0f; brightnessAutoLatch = false }
 
     private fun systemBrightness(): Float = runCatching {
         android.provider.Settings.System.getInt(activity.contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS) / 255f
@@ -391,6 +425,7 @@ class PlayerSession(
     }
 
     fun setFilter(key: String) = settings.update { it.copy(videoFilter = key) }
+    fun setEnhance(level: Int) = settings.update { it.copy(videoEnhance = level.coerceIn(0, 3)) }
 
     // ---- quality and tracks ----
     fun setQuality(q: VideoQuality) {
@@ -501,6 +536,9 @@ class PlayerSession(
         if (PlayerHost.session === this) PlayerHost.session = null
     }
 }
+
+private const val MIN_BRIGHTNESS = 0.01f   // 0.0 turns the screen fully off on some phones
+private const val AUTO_PULL = 0.10f         // extra swipe (fraction of screen height) at 0% before it switches to auto
 
 /** The one place the Activity can reach the open player (volume keys, PiP, notification buttons). */
 object PlayerHost {

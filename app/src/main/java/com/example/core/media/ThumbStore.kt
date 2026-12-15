@@ -74,10 +74,17 @@ object ThumbStore {
     fun read(context: Context, name: String, wantSide: Int, hardware: Boolean): Bitmap? {
         val f = File(dir(context), "$name.w")
         if (!f.exists()) return null
-        val opts = BitmapFactory.Options().apply {
-            inSampleSize = if (wantSide in 1..(STORE_SIDE / 2 + 8)) 2 else 1
-            inPreferredConfig = Bitmap.Config.ARGB_8888
+        val sample = if (wantSide in 1..(STORE_SIDE / 2 + 8)) 2 else 1
+        // Decoding straight into graphics memory saves the extra copy (and the extra memory) of toHardware().
+        if (hardware && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val direct = BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = Bitmap.Config.HARDWARE }
+            val hw = runCatching { BitmapFactory.decodeFile(f.path, direct) }.getOrNull()
+            if (hw != null) {
+                if (System.currentTimeMillis() - f.lastModified() > TOUCH_AFTER_MS) f.setLastModified(System.currentTimeMillis())
+                return hw
+            }
         }
+        val opts = BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = Bitmap.Config.ARGB_8888 }
         val bmp = runCatching { BitmapFactory.decodeFile(f.path, opts) }.getOrNull()
         if (bmp == null) { f.delete(); return null } // damaged file: forget it, it will be made again
         if (System.currentTimeMillis() - f.lastModified() > TOUCH_AFTER_MS) f.setLastModified(System.currentTimeMillis()) // keeps "recently used" true

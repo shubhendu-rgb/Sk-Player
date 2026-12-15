@@ -15,8 +15,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,7 +33,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Remove
-import androidx.compose.material3.Icon
+import com.example.ui.common.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
@@ -75,24 +78,91 @@ private fun ToggleRow(label: String, checked: Boolean, d: DesignSpec, onChange: 
     }
 }
 
-/** Side panel in landscape, bottom sheet in portrait. A tap on the dark area closes it. No outlines, only filled surfaces. */
+/** The picture of the video that is playing. The panels use it to tint their frosted background. */
+val LocalPlayerThumb = androidx.compose.runtime.compositionLocalOf<String?> { null }
+
+/**
+ * Frosted glass that matches the video: the video's thumbnail is decoded at a tiny size and stretched back up (that smoothing
+ * is the frost), then covered with the panel colour. It is drawn once and never re-blurred, so it costs nothing while the video plays.
+ */
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.FrostedBackdrop(uri: String?, d: DesignSpec) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    if (uri != null) {
+        val request = remember(uri) {
+            coil.request.ImageRequest.Builder(context)
+                .data(com.example.core.youtube.YoutubeResolver.thumbnailUrl(uri) ?: com.example.core.media.VideoThumb(uri))
+                .size(coil.size.Size(48, 48)).precision(coil.size.Precision.INEXACT).build()
+        }
+        coil.compose.AsyncImage(
+            model = request, contentDescription = null, modifier = Modifier.matchParentSize(),
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop, filterQuality = androidx.compose.ui.graphics.FilterQuality.High,
+        )
+    }
+    // panel colour over the picture: the frost
+    Box(Modifier.matchParentSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(d.panel.copy(alpha = 0.55f), d.panel.copy(alpha = 0.80f)))))
+    // soft light edge at the top, like frosted glass catching light
+    Box(Modifier.matchParentSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.10f), Color.Transparent), endY = 220f)))
+}
+
+/** Side panel in landscape, bottom sheet in portrait. A tap on the dark area closes it. Frosted glass in the video's colours. */
 @Composable
 fun PanelFrame(title: String, d: DesignSpec, onClose: () -> Unit, content: @Composable () -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f))
+    val thumb = LocalPlayerThumb.current
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.40f))
         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClose)) {
         val landscape = maxWidth > maxHeight
         val frame = if (landscape) Modifier.align(Alignment.CenterEnd).width(380.dp).fillMaxHeight()
         else Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = maxHeight * 0.72f)
-        Column(
-            frame.clip(RoundedCornerShape(if (landscape) 24.dp else 24.dp)).background(d.panel)
+        Box(
+            frame.clip(RoundedCornerShape(24.dp))
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
-                .padding(16.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, color = d.onPanel, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Close", tint = d.onPanel) }
+            FrostedBackdrop(thumb, d)
+            Column(Modifier.padding(16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(title, color = d.onPanel, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Close", tint = d.onPanel) }
+                }
+                Column(Modifier.verticalScroll(rememberScrollState())) { content() }
             }
-            Column(Modifier.verticalScroll(rememberScrollState())) { content() }
+        }
+    }
+}
+
+/**
+ * What plays next, in the same single-column design as the Videos tab: thumbnail with its length, title below.
+ * At the top: the auto play next switch. Tap a video to jump to it.
+ */
+@Composable
+fun QueuePanel(s: PlayerSession, settings: Settings, d: DesignSpec, onClose: () -> Unit) = PanelFrame("Queue", d, onClose) {
+    ToggleRow("Auto play next", settings.autoPlayNext, d) { s.toggleAutoPlay() }
+    Text(
+        if (s.queue.size > 1) "${s.queueIndex + 1} of ${s.queue.size}" else "Only this video is in the list.",
+        color = d.onPanel.copy(alpha = 0.7f), fontSize = 12.sp, modifier = Modifier.padding(vertical = 8.dp),
+    )
+    // a long folder can hold hundreds of videos: only the rows on screen are built
+    val state = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = (s.queueIndex - 1).coerceAtLeast(0))
+    androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().heightIn(max = 380.dp), state = state) {
+        itemsIndexed(s.queue, key = { _, it -> it.id }) { i, it ->
+            val current = i == s.queueIndex
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                    .background(if (current) d.accent.copy(alpha = 0.22f) else Color.Transparent)
+                    .clickable { if (!current) s.onPlayAtCallback?.invoke(i); onClose() }
+                    .padding(6.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(Modifier.width(132.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)).background(d.onPanel.copy(alpha = 0.10f))) {
+                    com.example.ui.common.Thumb(it.uri, Modifier.fillMaxSize())
+                    if (it.durationMs > 0) com.example.ui.local.Badge(com.example.core.formatDuration(it.durationMs), Modifier.align(Alignment.BottomEnd))
+                    if (current) Icon(Icons.Rounded.PlayArrow, "Playing", Modifier.align(Alignment.Center).size(28.dp), tint = Color.White)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(it.title, color = if (current) d.accent else d.onPanel, fontWeight = if (current) FontWeight.Bold else FontWeight.Normal, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, fontSize = 14.sp)
+                    Text(if (current) "Playing now" else "${i + 1}", color = d.onPanel.copy(alpha = 0.6f), fontSize = 12.sp)
+                }
+            }
         }
     }
 }
@@ -233,10 +303,23 @@ fun SubtitlesPanel(s: PlayerSession, settings: Settings, store: SettingsStore, d
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FiltersPanel(s: PlayerSession, settings: Settings, d: DesignSpec, onClose: () -> Unit) = PanelFrame("Filters", d, onClose) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        VideoFilters.forEach { f -> Chip(f.label, settings.videoFilter == f.key, d) { s.setFilter(f.key) } }
+    Section("Auto enhance", d) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            EnhanceLevels.forEachIndexed { i, l -> Chip(l.label, settings.videoEnhance == i, d) { s.setEnhance(i) } }
+        }
+        Text(
+            if (SharpenShader.supported) "Improves contrast, colour and sharpness automatically while the video plays."
+            else "Improves contrast and colour automatically. Sharpness needs Android 13 or newer.",
+            color = d.onPanel.copy(alpha = 0.7f), fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp),
+        )
+        if (settings.videoEnhance > 0) Text("Uses a little more power while it is on.", color = d.onPanel.copy(alpha = 0.7f), fontSize = 12.sp)
     }
-    Box(Modifier.padding(top = 12.dp)) { Chip("Reset", false, d) { s.setFilter("ORIGINAL") } }
+    Section("Filters", d) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            VideoFilters.forEach { f -> Chip(f.label, settings.videoFilter == f.key, d) { s.setFilter(f.key) } }
+        }
+    }
+    Box(Modifier.padding(top = 12.dp)) { Chip("Reset", false, d) { s.setFilter("ORIGINAL"); s.setEnhance(0) } }
 }
 
 @OptIn(ExperimentalLayoutApi::class)

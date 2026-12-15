@@ -12,8 +12,8 @@ android {
     applicationId = "com.skplayer.org"
     minSdk = 24
     targetSdk = 36
-    versionCode = 12
-    versionName = "7.0"
+    versionCode = 13
+    versionName = "9.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -48,7 +48,10 @@ android {
     }
     debug {
       signingConfig = if (file("${rootDir}/debug.keystore").exists()) signingConfigs.getByName("debugConfig") else signingConfigs.getByName("debug")
-      isDebuggable = true
+      // A "debuggable" app runs Compose several times slower (no ahead-of-time compilation, extra runtime checks), which is
+      // what made scrolling stutter in test builds. The debug build is now NOT debuggable, so it scrolls like the release
+      // build. (Android Studio's debugger cannot attach to it; set this back to true only when you need breakpoints.)
+      isDebuggable = false
     }
   }
   compileOptions {
@@ -72,6 +75,7 @@ dependencies {
   implementation(libs.androidx.compose.ui.graphics)
   implementation(libs.androidx.compose.ui.tooling.preview)
   implementation(libs.androidx.core.ktx)
+  implementation("androidx.profileinstaller:profileinstaller:1.4.1") // installs the baseline profile below at install time
   implementation("androidx.biometric:biometric:1.1.0")
   implementation("androidx.documentfile:documentfile:1.0.1")
   implementation(libs.androidx.lifecycle.runtime.compose)

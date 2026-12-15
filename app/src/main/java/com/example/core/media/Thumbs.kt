@@ -16,8 +16,10 @@ import coil.disk.DiskCache
 import coil.fetch.DrawableResult
 import coil.fetch.FetchResult
 import coil.fetch.Fetcher
+import coil.imageLoader
 import coil.key.Keyer
 import coil.memory.MemoryCache
+import coil.request.ImageRequest
 import coil.request.Options
 import coil.size.Dimension
 import com.example.core.Background
@@ -46,15 +48,33 @@ object Thumbs {
     /** Set to true to let the app cut a frame itself when the system has no thumbnail for a MediaStore video. */
     private const val EXTRACT_FRAMES_FOR_MEDIASTORE = false
 
-    /** Cheap work: reading small saved pictures. Two threads at background priority. */
-    private val readers = Executors.newFixedThreadPool(2) { task ->
-        Thread({ Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND); task.run() }, "sk-thumb-read").apply { isDaemon = true }
+    /**
+     * Cheap work: reading small saved pictures. Three threads at a normal-ish priority.
+     * THREAD_PRIORITY_BACKGROUND (10) puts a thread in the system's "background" CPU group, which can give it only a
+     * few percent of the CPU while the screen is busy, so pictures arrived late (blank cards) during a scroll.
+     * Priority 4 keeps the threads out of that group but still below the UI thread.
+     */
+    private val readers = Executors.newFixedThreadPool(3) { task ->
+        Thread({ Process.setThreadPriority(READ_PRIORITY); task.run() }, "sk-thumb-read").apply { isDaemon = true }
     }.asCoroutineDispatcher()
+    private const val READ_PRIORITY = 4
 
     /** Expensive work: asking the system for a thumbnail or cutting a frame. ONE thread, so they happen one by one. */
     private val makers = Executors.newSingleThreadExecutor { task ->
         Thread({ Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND); task.run() }, "sk-thumb-make").apply { isDaemon = true }
     }.asCoroutineDispatcher()
+
+    /**
+     * Starts loading the picture of [uri] into Coil's memory cache before the card is on screen, so it appears
+     * instantly when the list reaches it. Cheap: a saved picture is one small file read on a reader thread.
+     */
+    fun prefetch(context: Context, uri: String, sizePx: Int) {
+        if (uri.startsWith("http") || uri.startsWith("rtsp")) return
+        val app = context.applicationContext
+        app.imageLoader.enqueue(
+            ImageRequest.Builder(app).data(VideoThumb(uri)).size(sizePx, sizePx).build()
+        )
+    }
 
     fun imageLoader(context: Context): ImageLoader {
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager

@@ -1,11 +1,17 @@
 package com.example.core.settings
 
 import androidx.compose.runtime.Immutable
+import com.google.gson.annotations.SerializedName
 
+/** The three theme types. The alternates let old backups (which used the removed themes) still load. */
 enum class ThemeMode {
-    SYSTEM, LIGHT, BASIC_LIGHT, MY_THEME_LIGHT, DAWN_GLOW, OCEAN_BREEZE, SPRING_MORNING,
-    COSMIC, AMBER, FOREST, PURPLE, MY_THEME
+    @SerializedName(value = "DAY", alternate = ["LIGHT", "BASIC_LIGHT", "MY_THEME_LIGHT", "DAWN_GLOW", "OCEAN_BREEZE", "SPRING_MORNING"]) DAY,
+    @SerializedName(value = "DARK", alternate = ["SYSTEM", "COSMIC", "AMBER", "FOREST", "PURPLE", "MY_THEME"]) DARK,
+    @SerializedName("AMOLED") AMOLED,
 }
+
+/** Where the accent colours come from. */
+enum class ColorSource { DEFAULT, MATERIAL_YOU, WALLPAPER }
 
 enum class VideoSort { NAME_ASC, NAME_DESC, DATE_ASC, DATE_DESC, SIZE_ASC, SIZE_DESC }
 
@@ -17,17 +23,29 @@ enum class SeekStyle { DEFAULT, WAVY, SLIM, SQUIGGLY }
 @Immutable
 data class Settings(
     // look
-    val theme: ThemeMode = ThemeMode.SYSTEM,
+    val theme: ThemeMode = ThemeMode.DARK,
+    val colorSource: ColorSource = ColorSource.DEFAULT,
     val wallpaperUri: String? = null,
+    val wallpaperSeed: Int = 0,             // accent colour taken once from the chosen photo, 0 = none
     val fontUri: String? = null,
     val cornerRadius: Int = 20,
     val toolbarOffset: Int = 0,
-    val transparentNav: Boolean = true,
-    val uiBlur: Boolean = false,
-    val navButtonOpacity: Float = 0.15f,
+    val navButtonOpacity: Float = 0.15f,    // player control buttons
     val appBgOpacity: Float = 0.55f,        // how strongly the theme colour covers the wallpaper
+    // floating navigation bar
+    val navBlur: Float = 0.2f,              // 0 = no blur
+    val navTransparency: Float = 0.8f,      // 1 = fully see-through
+    val navBottomOffset: Int = 20,          // dp above the system navigation bar
+    val navWidth: Float = 0.86f,            // fraction of the screen width
+    // glass behind pop-ups (selection options, settings). Only active while one is open.
+    val playerStatusBar: Boolean = false,   // keep the (transparent) status bar visible over the video
+    val tutorialDone: Boolean = false,
+    val libraryBaselineMs: Long = 0L,       // videos added after this moment count as "new" until they are played
+    val glassOn: Boolean = true,
+    val glassBlur: Float = 0.6f,
+    val glassTransparency: Float = 0.35f,
     // library
-    val gallerySort: VideoSort = VideoSort.NAME_ASC,
+    val gallerySort: VideoSort = VideoSort.DATE_DESC,
     val folderSort: FolderVideoSort = FolderVideoSort.DATE,
     val gridSize: Int = 1,
     val folderOrder: List<String> = emptyList(),
@@ -37,8 +55,9 @@ data class Settings(
     // player
     val playerDesign: String = "MIDNIGHT",
     val playerBgOpacity: Float = 0.70f,
-    val seekStyle: SeekStyle = SeekStyle.DEFAULT,
+    val seekStyle: SeekStyle = SeekStyle.SQUIGGLY,
     val videoFilter: String = "ORIGINAL",
+    val videoEnhance: Int = 0,              // auto enhance: 0 off, 1 low, 2 medium, 3 high
     val resizeMode: Int = 0,
     val autoRotate: Boolean = true,
     val autoPlayNext: Boolean = true,

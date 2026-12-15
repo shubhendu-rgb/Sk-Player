@@ -16,8 +16,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
+import com.example.ui.common.GlassAlertDialog
+import com.example.ui.common.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -85,7 +85,7 @@ fun EmptyState(icon: ImageVector, title: String, body: String = "", action: Stri
 
 @Composable
 fun ConfirmDialog(title: String, text: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss, title = { Text(title) }, text = { Text(text) },
         confirmButton = { TextButton({ onConfirm(); onDismiss() }) { Text(confirm) } },
         dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
@@ -95,7 +95,7 @@ fun ConfirmDialog(title: String, text: String, confirm: String, onConfirm: () ->
 @Composable
 fun TextInputDialog(title: String, initial: String = "", hint: String = "", confirm: String = "OK", onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
     var text by remember { mutableStateOf(initial) }
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss, title = { Text(title) },
         text = {
             TextField(
@@ -111,7 +111,7 @@ fun TextInputDialog(title: String, initial: String = "", hint: String = "", conf
 
 @Composable
 fun InfoDialog(title: String, lines: List<Pair<String, String>>, onDismiss: () -> Unit) {
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss, title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

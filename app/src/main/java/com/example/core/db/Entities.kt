@@ -110,3 +110,11 @@ data class VideoRow(
     val mime: String,
     val addedMs: Long,
 )
+
+/** A video that has been opened in the player at least once. With the first-run baseline it decides which videos are "new". */
+@Entity(tableName = "played")
+data class PlayedVideo(@PrimaryKey val uri: String, val at: Long = System.currentTimeMillis())
+
+/** A video the user marked with the heart. */
+@Entity(tableName = "favorite")
+data class FavoriteVideo(@PrimaryKey val uri: String, val addedAt: Long = System.currentTimeMillis())

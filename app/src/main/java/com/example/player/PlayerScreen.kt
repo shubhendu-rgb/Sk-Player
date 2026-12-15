@@ -46,6 +46,8 @@ import androidx.compose.material.icons.rounded.StayCurrentLandscape
 import androidx.compose.material.icons.rounded.StayCurrentPortrait
 import androidx.compose.material.icons.rounded.Audiotrack
 import androidx.compose.material.icons.rounded.Equalizer
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.MoreVert
@@ -60,7 +62,7 @@ import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
+import com.example.ui.common.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -122,6 +124,11 @@ fun PlayerScreen(
     onEnded: () -> Boolean,
     onProgress: (PlayItem, Long, Long) -> Unit,
     onClose: () -> Unit,
+    queue: List<PlayItem> = emptyList(),
+    queueIndex: Int = -1,
+    onPlayAt: (Int) -> Unit = {},
+    isFavorite: Boolean = false,
+    onToggleFavorite: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val activity = remember { context.findActivity()!! }
@@ -137,18 +144,34 @@ fun PlayerScreen(
         session.onNextCallback = onNext
         session.hasPrevious = hasPrevious
         session.hasNext = hasNext
+        session.queue = queue
+        session.queueIndex = queueIndex
+        session.onPlayAtCallback = onPlayAt
+        session.isFavorite = isFavorite
+        session.onToggleFavoriteCallback = onToggleFavorite
     }
     LaunchedEffect(item.id) { session.load(item, startMs) }
 
-    // immersive mode while the player is open
-    DisposableEffect(Unit) {
+    // Full screen while the player is open. With "Status bar in player" on, only the navigation bar hides and the
+    // (transparent) status bar stays over the video, with light icons.
+    DisposableEffect(settings.playerStatusBar) {
         val window = activity.window
         WindowCompat.setDecorFitsSystemWindows(window, false)
         val c = WindowInsetsControllerCompat(window, window.decorView)
+        val wasLightIcons = c.isAppearanceLightStatusBars
         c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        c.hide(WindowInsetsCompat.Type.systemBars())
+        if (settings.playerStatusBar) {
+            c.hide(WindowInsetsCompat.Type.navigationBars())
+            c.show(WindowInsetsCompat.Type.statusBars())
+            c.isAppearanceLightStatusBars = false
+        } else c.hide(WindowInsetsCompat.Type.systemBars())
         onDispose {
             c.show(WindowInsetsCompat.Type.systemBars())
+            c.isAppearanceLightStatusBars = wasLightIcons
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose {
             session.saveProgress(onProgress)
             session.release()
         }
@@ -182,8 +205,10 @@ fun PlayerScreen(
         }
     }
 
-    val textured = settings.videoFilter != "ORIGINAL"
-    val filter = filterFor(settings.videoFilter)
+    // Filters and Auto enhance need the video on a TextureView (a surface that can be coloured and sharpened).
+    val textured = settings.videoFilter != "ORIGINAL" || settings.videoEnhance > 0
+    val videoColorFilter = remember(settings.videoFilter, settings.videoEnhance) { combinedColorFilter(settings.videoFilter, settings.videoEnhance) }
+    val sharpen = remember(settings.videoEnhance) { SharpenShader.effect(EnhanceLevels[settings.videoEnhance.coerceIn(0, 3)].sharpness) }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         // ---- video ----
@@ -202,10 +227,10 @@ fun PlayerScreen(
                 update = { v ->
                     if (v.player !== session.player) v.player = session.player
                     if (v.resizeMode != session.resizeMode) v.resizeMode = session.resizeMode
-                    (v.videoSurfaceView as? TextureView)?.setLayerType(
-                        View.LAYER_TYPE_HARDWARE,
-                        Paint().apply { colorFilter = filter.colorFilter }
-                    )
+                    (v.videoSurfaceView as? TextureView)?.let { tv ->
+                        tv.setLayerType(View.LAYER_TYPE_HARDWARE, Paint().apply { colorFilter = videoColorFilter })
+                        if (android.os.Build.VERSION.SDK_INT >= 31) tv.setRenderEffect(sharpen)
+                    }
                 },
             )
         }
@@ -259,6 +284,7 @@ fun PlayerScreen(
                         onScrubEnd = { session.scrubEnd() },
                         onLeftVertical = { f -> if (session.controlsVisible) session.controlsVisible = false; session.adjustBrightness(f * 1.2f) },
                         onRightVertical = { f -> if (session.controlsVisible) session.controlsVisible = false; session.adjustVolume(f * 1.2f) },
+                        onVerticalEnd = { session.brightnessGestureEnd() },
                         onPinch = { r ->
                             if (r > 1.15f) { session.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_ZOOM); session.showHud("Zoom (Crop to Fill)") }
                             else if (r < 0.87f) { session.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT); session.showHud("Fit to Screen") }
@@ -288,12 +314,12 @@ fun PlayerScreen(
                         CtrlButton(Icons.Rounded.Lock, "Unlock screen", design, Modifier.align(Alignment.CenterEnd).padding(24.dp)) { session.toggleLock(); interaction++ }
                     }
                 } else {
-                    Controls(session, settings.seekStyle, settings.autoPlayNext, settings.videoFilter != "ORIGINAL", design, onClose, { interaction++ })
+                    Controls(session, settings.seekStyle, settings.autoPlayNext, settings.videoFilter != "ORIGINAL" || settings.videoEnhance > 0, design, onClose, { interaction++ })
                 }
             }
 
             val close = { session.panel = Panel.NONE }
-            when (session.panel) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalPlayerThumb provides (session.item?.uri ?: item.uri)) { when (session.panel) {
                 Panel.NONE -> Unit
                 Panel.MORE -> MorePanel(session, settings, design, onShare = { shareFrom(session, context) }, onClose = close)
                 Panel.SPEED -> SpeedPanel(session, design, close)
@@ -302,7 +328,8 @@ fun PlayerScreen(
                 Panel.SUBTITLES -> SubtitlesPanel(session, settings, settingsStore, design, close)
                 Panel.FILTERS -> FiltersPanel(session, settings, design, close)
                 Panel.QUALITY -> QualityPanel(session, design, close)
-            }
+                Panel.QUEUE -> QueuePanel(session, settings, design, close)
+            } }
         }
     }
 }
@@ -406,6 +433,13 @@ private fun androidx.compose.foundation.layout.BoxScope.Controls(
         Text(s.item?.title.orEmpty(), color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         CtrlButton(Icons.Rounded.Audiotrack, "Tracks", d) { touched(); s.togglePanel(Panel.TRACKS) }
         CtrlButton(Icons.Rounded.Subtitles, "Subtitles", d) { touched(); s.togglePanel(Panel.SUBTITLES) }
+        if (!live) Box(Modifier.size(44.dp).clip(d.buttonShape).background(d.buttonBg).clickable { touched(); s.onToggleFavoriteCallback?.invoke() }, contentAlignment = Alignment.Center) {
+            Icon(
+                if (s.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                if (s.isFavorite) "Remove from favourites" else "Add to favourites",
+                tint = if (s.isFavorite) Color(0xFFFF5C7A) else Color.White, modifier = Modifier.size(24.dp),
+            )
+        }
         CtrlButton(Icons.Rounded.Equalizer, "Audio effects", d) { touched(); s.togglePanel(Panel.EFFECTS) }
         CtrlButton(Icons.Rounded.MoreVert, "More", d) { touched(); s.togglePanel(Panel.MORE) }
     }
@@ -452,8 +486,8 @@ private fun androidx.compose.foundation.layout.BoxScope.Controls(
                 if (filterActive) RainbowIcon(Icons.Rounded.AutoFixHigh, "Filters (on)", 22.dp)
                 else Icon(Icons.Rounded.AutoFixHigh, "Filters", tint = Color.White, modifier = Modifier.size(22.dp))
             }
-            Box(Modifier.size(40.dp).clip(d.buttonShape).background(if (autoPlay) d.accent else d.buttonBg).clickable { touched(); s.toggleAutoPlay() }, contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.PlaylistPlay, "Auto play next", tint = if (autoPlay) Color.Black else Color.White, modifier = Modifier.size(24.dp))
+            Box(Modifier.size(40.dp).clip(d.buttonShape).background(if (autoPlay) d.accent else d.buttonBg).clickable { touched(); s.togglePanel(Panel.QUEUE) }, contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.PlaylistPlay, "Queue and auto play next", tint = if (autoPlay) Color.Black else Color.White, modifier = Modifier.size(24.dp))
             }
             // the icon shows the screen position you are in now; tapping flips it
             val landscape = LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE

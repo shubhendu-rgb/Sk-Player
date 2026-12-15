@@ -15,8 +15,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
+import com.example.ui.common.GlassAlertDialog
+import com.example.ui.common.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -110,7 +110,7 @@ private fun cleanNotes(raw: String): String {
 fun UpdateDialog(info: UpdateInfo, onLater: () -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
     fun openPage() = context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (info.isNewer) "Update Available" else "What's new") },
         text = {

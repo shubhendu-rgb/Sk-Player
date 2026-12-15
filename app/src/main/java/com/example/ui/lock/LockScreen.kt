@@ -16,7 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Backspace
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material3.Icon
+import com.example.ui.common.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -37,7 +37,7 @@ import androidx.fragment.app.FragmentActivity
 import com.example.core.settings.SettingsStore
 import com.example.ui.common.PlainField
 import com.example.ui.common.vibrate
-import androidx.compose.material3.AlertDialog
+import com.example.ui.common.GlassAlertDialog
 import androidx.compose.ui.platform.LocalContext
 import com.example.core.settings.Settings
 
@@ -116,7 +116,7 @@ fun LockScreen(store: SettingsStore, settings: Settings, activity: FragmentActiv
     if (resetOpen) {
         var word by remember { mutableStateOf("") }
         var bad by remember { mutableStateOf(false) }
-        AlertDialog(
+        GlassAlertDialog(
             onDismissRequest = { resetOpen = false }, title = { Text("Reset Lock") },
             text = { Column { Text("Enter your secret key to remove the lock."); PlainField(word, { word = it; bad = false }, "Secret key", Modifier.padding(top = 8.dp)); if (bad) Text("Wrong secret key", color = MaterialTheme.colorScheme.error, fontSize = 12.sp) } },
             confirmButton = { TextButton({ if (store.checkSecret(word)) { resetOpen = false; onUnlocked() } else bad = true }) { Text("Reset") } },

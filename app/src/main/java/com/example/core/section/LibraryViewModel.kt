@@ -91,7 +91,31 @@ class LibraryViewModel(private val repo: Repository) : ViewModel() {
     val lastRecent: StateFlow<Recent?> =
         repo.lastRecent.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /** Videos that were opened before. With the first-scan baseline this decides which ones are "new". */
+    val played: StateFlow<Set<String>> =
+        repo.played.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    /** Favourite videos, newest favourite first. */
+    val favorites: StateFlow<List<String>> =
+        repo.favorites.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun setFavorite(uri: String, on: Boolean) { viewModelScope.launch { repo.setFavorite(uri, on) } }
+
     fun refresh() { manualRefresh.tryEmit(Unit) }
+
+    /**
+     * First start, while the tutorial is on screen: scan right away and make the first pictures,
+     * so the library is ready (names, durations, thumbnails) when the tutorial ends. Runs once, at normal priority rules.
+     */
+    fun prepareFirstRun() {
+        viewModelScope.launch {
+            manualRefresh.tryEmit(Unit)
+            // wait (at most 30 s) until the scan has put videos into the saved index
+            val list = kotlinx.coroutines.withTimeoutOrNull(30_000) { repo.videoIndex.first { it.isNotEmpty() } } ?: return@launch
+            val top = sortVideos(list, repo.settings.current.gallerySort).take(FIRST_RUN_WARM_COUNT)
+            repo.warmThumbnails(top.map { it.uri })
+        }
+    }
 
     fun sortInFolder(videos: List<Video>, sort: FolderVideoSort): List<Video> = when (sort) {
         FolderVideoSort.DATE -> videos.sortedByDescending { it.addedMs }
@@ -136,5 +160,6 @@ class LibraryViewModel(private val repo: Repository) : ViewModel() {
     private companion object {
         /** How many videos (from the top of the sorted list) get their thumbnail made ahead of time. */
         const val WARM_COUNT = 80
+        const val FIRST_RUN_WARM_COUNT = 160
     }
 }

@@ -1,0 +1,18 @@
+# Baseline profile: tells Android to pre-compile the code that runs while scrolling lists, so the first scroll after
+# install is smooth instead of stuttering while the code is still being compiled.
+HSPLandroidx/compose/runtime/**->**(**)**
+HSPLandroidx/compose/ui/**->**(**)**
+HSPLandroidx/compose/foundation/**->**(**)**
+HSPLandroidx/compose/material3/**->**(**)**
+HSPLandroidx/compose/animation/**->**(**)**
+HSPLandroidx/lifecycle/**->**(**)**
+HSPLandroidx/activity/**->**(**)**
+HSPLcoil/**->**(**)**
+HSPLcom/example/**->**(**)**
+Landroidx/compose/runtime/**;
+Landroidx/compose/ui/**;
+Landroidx/compose/foundation/**;
+Landroidx/compose/material3/**;
+Landroidx/compose/animation/**;
+Lcoil/**;
+Lcom/example/**;

@@ -8,8 +8,8 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [Playlist::class, PlaylistItem::class, HiddenVideo::class, Recent::class, Label::class, SavedStream::class, VideoEntity::class],
-    version = 2,
+    entities = [Playlist::class, PlaylistItem::class, HiddenVideo::class, Recent::class, Label::class, SavedStream::class, VideoEntity::class, PlayedVideo::class, FavoriteVideo::class],
+    version = 3,
     exportSchema = false
 )
 abstract class AppDb : RoomDatabase() {
@@ -27,9 +27,17 @@ abstract class AppDb : RoomDatabase() {
             }
         }
 
+        /** Adds "played" (for the new-video dot) and "favorite". Nothing existing is touched. */
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS `played` (`uri` TEXT NOT NULL, `at` INTEGER NOT NULL, PRIMARY KEY(`uri`))")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `favorite` (`uri` TEXT NOT NULL, `addedAt` INTEGER NOT NULL, PRIMARY KEY(`uri`))")
+            }
+        }
+
         fun create(context: Context): AppDb =
             Room.databaseBuilder(context.applicationContext, AppDb::class.java, "sk_player.db")
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .addCallback(object : RoomDatabase.Callback() {
                     // The old built-in "TV" playlist is gone. Remove it (and its items) from phones that already have it.
                     override fun onOpen(db: SupportSQLiteDatabase) {

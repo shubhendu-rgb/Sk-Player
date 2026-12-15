@@ -43,7 +43,7 @@ class MainActivity : FragmentActivity() {
         setContent {
             val settings by graph.settings.state.collectAsState()
             if (locked && settings.hasLock) {
-                SkTheme(settings.theme, settings.fontUri, settings.cornerRadius) {
+                SkTheme(settings) {
                     LockScreen(graph.settings, settings, this, onUnlocked = { locked = false })
                 }
             } else {

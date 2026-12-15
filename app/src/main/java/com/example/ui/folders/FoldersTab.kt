@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Sort
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LiveTv
@@ -45,10 +46,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
+import com.example.ui.common.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import com.example.ui.common.GlassSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -69,6 +70,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.example.core.Folder
+import com.example.core.Video
+import androidx.compose.ui.graphics.Color
 import com.example.core.PlayItem
 import com.example.core.SuggestedStream
 import com.example.core.db.PlaylistItem
@@ -109,12 +112,12 @@ class FoldersNav(page: FoldersPage = FoldersPage.FOLDERS, openPath: String? = nu
 }
 
 @Composable
-fun FoldersTab(actions: VideoActions, settings: Settings, selection: SelectionState, nav: FoldersNav) {
+fun FoldersTab(actions: VideoActions, settings: Settings, selection: SelectionState, nav: FoldersNav, query: String = "") {
     val page = nav.page
     Column(Modifier.fillMaxSize()) {
         // only the selected page is composed, so the other two cost nothing
         when (page) {
-            FoldersPage.FOLDERS -> FolderPage(actions, settings, selection, nav)
+            FoldersPage.FOLDERS -> FolderPage(actions, settings, selection, nav, query)
             FoldersPage.PLAYLISTS -> PlaylistPage(actions)
             FoldersPage.NETWORK -> NetworkPage(actions)
         }
@@ -123,14 +126,34 @@ fun FoldersTab(actions: VideoActions, settings: Settings, selection: SelectionSt
 
 // ---------------- folders ----------------
 
-@Composable
-private fun FolderPage(actions: VideoActions, settings: Settings, selection: SelectionState, nav: FoldersNav) {
-    val folders by actions.lib.folders.collectAsStateWithLifecycle()
-    var rearrange by remember { mutableStateOf(false) }
-    val open = folders.firstOrNull { it.path == nav.openPath }
+/** The virtual "Favourites" folder: videos marked with the heart. It sits at the top of the folder list like any other folder. */
+const val FAV_PATH = "__favorites__"
 
-    if (open != null) { FolderDetail(open, actions, settings, selection) { nav.openPath = null; selection.clear() }; return }
-    if (folders.isEmpty()) { EmptyState(Icons.Rounded.Folder, "No folders yet", "Folders with videos will appear here."); return }
+@Composable
+private fun FolderPage(actions: VideoActions, settings: Settings, selection: SelectionState, nav: FoldersNav, query: String) {
+    val folders by actions.lib.folders.collectAsStateWithLifecycle()
+    val favUris by actions.lib.favorites.collectAsStateWithLifecycle()
+    var rearrange by remember { mutableStateOf(false) }
+    val q = query.trim()
+
+    // favourite videos in the order they were hearted (newest first), taken from the folders already in memory
+    val favVideos = remember(folders, favUris) {
+        val byUri = HashMap<String, Video>()
+        folders.forEach { f -> f.videos.forEach { byUri[it.uri] = it } }
+        favUris.mapNotNull { byUri[it] }
+    }
+    val open: Folder? =
+        if (nav.openPath == FAV_PATH) Folder(FAV_PATH, "Favourites", favVideos, favVideos.sumOf { it.sizeBytes })
+        else folders.firstOrNull { it.path == nav.openPath }
+
+    if (open != null) { FolderDetail(open, actions, settings, selection, q); return }
+
+    val shown = remember(folders, q) {
+        if (q.isEmpty()) folders else folders.filter { f -> f.name.contains(q, true) || f.videos.any { it.title.contains(q, true) } }
+    }
+    val showFav = q.isEmpty() || "favourites".contains(q, true)
+    if (folders.isEmpty() && favVideos.isEmpty()) { EmptyState(Icons.Rounded.Folder, "No folders yet", "Folders with videos will appear here."); return }
+    if (shown.isEmpty() && !showFav) { EmptyState(Icons.Rounded.Folder, "No matches", "No folder or video name contains \"$q\"."); return }
 
     fun move(from: Int, to: Int) {
         if (to !in folders.indices) return
@@ -139,16 +162,32 @@ private fun FolderPage(actions: VideoActions, settings: Settings, selection: Sel
         actions.lib.setFolderOrder(list)
     }
 
+    val newInfo = com.example.ui.common.LocalNewInfo.current
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("${folders.size} folders", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            TextButton({ rearrange = !rearrange }) { Icon(Icons.Rounded.SwapVert, null); Text(if (rearrange) "Done" else "Rearrange") }
+            if (q.isEmpty()) TextButton({ rearrange = !rearrange }) { Icon(Icons.Rounded.SwapVert, null); Text(if (rearrange) "Done" else "Rearrange") }
         }
         LazyColumn(state = com.example.ui.common.rememberTrackedListState(), contentPadding = PaddingValues(12.dp, 0.dp, 12.dp, com.example.ui.common.LocalBottomPad.current), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            itemsIndexed(folders, key = { _, f -> f.path }) { i, f ->
+            if (showFav) item(key = FAV_PATH) {
+                Tile(Modifier.fillMaxWidth(), onClick = { if (!rearrange) nav.openPath = FAV_PATH }) {
+                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Icon(Icons.Rounded.Favorite, null, Modifier.size(36.dp), tint = Color(0xFFFF5C7A))
+                        Column(Modifier.weight(1f)) {
+                            Text("Favourites", fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Text("${favVideos.size} videos  ·  ${formatSize(favVideos.sumOf { it.sizeBytes })}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+            itemsIndexed(shown, key = { _, f -> f.path }) { i, f ->
+                val hasNew = remember(f, newInfo) { f.videos.any { newInfo.isNew(it) } }
                 Tile(Modifier.fillMaxWidth(), onClick = { if (!rearrange) nav.openPath = f.path }) {
                     Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Icon(Icons.Rounded.Folder, null, Modifier.size(36.dp), tint = MaterialTheme.colorScheme.primary)
+                        Box {
+                            Icon(Icons.Rounded.Folder, null, Modifier.size(36.dp), tint = MaterialTheme.colorScheme.primary)
+                            if (hasNew) com.example.ui.common.NewDot(Modifier.align(Alignment.TopEnd))
+                        }
                         Column(Modifier.weight(1f)) {
                             Text(f.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text("${f.videos.size} videos  ·  ${formatSize(f.totalBytes)}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -164,31 +203,31 @@ private fun FolderPage(actions: VideoActions, settings: Settings, selection: Sel
     }
 }
 
+/** The inside of a folder. Its back arrow, name and sort button are in the main toolbar (see GlassHeader in AppRoot). */
 @Composable
-private fun FolderDetail(folder: Folder, actions: VideoActions, settings: Settings, selection: SelectionState, back: () -> Unit) {
-    val sorted = remember(folder, settings.folderSort) { actions.lib.sortInFolder(folder.videos, settings.folderSort) }
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(back) { Icon(Icons.Rounded.ArrowBack, "Return to Folders List") }
-            Column(Modifier.weight(1f)) {
-                Text(folder.name, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                Text("Directory Path: ${folder.path}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            var sortOpen by remember { mutableStateOf(false) }
-            Box {
-                IconButton({ sortOpen = true }) { Icon(Icons.Rounded.Sort, "Sort videos") }
-                DropdownMenu(expanded = sortOpen, onDismissRequest = { sortOpen = false }) {
-                    FolderVideoSort.entries.forEach { s ->
-                        DropdownMenuItem(
-                            text = { Text(when (s) { FolderVideoSort.DATE -> "Date"; FolderVideoSort.TITLE -> "Title"; FolderVideoSort.SIZE -> "Size" }) },
-                            leadingIcon = { if (settings.folderSort == s) Icon(Icons.Rounded.Check, null) else Spacer(Modifier.size(24.dp)) },
-                            onClick = { actions.lib.setFolderSort(s); sortOpen = false },
-                        )
-                    }
-                }
+private fun FolderDetail(folder: Folder, actions: VideoActions, settings: Settings, selection: SelectionState, query: String) {
+    val isFav = folder.path == FAV_PATH
+    val sorted = remember(folder, settings.folderSort, query) {
+        val base = if (isFav) folder.videos else actions.lib.sortInFolder(folder.videos, settings.folderSort)
+        if (query.isEmpty()) base else base.filter { it.title.contains(query, true) }
+    }
+    when {
+        sorted.isEmpty() && isFav && query.isEmpty() -> EmptyState(Icons.Rounded.Favorite, "No favourites yet", "Tap the heart in the player to keep a video here.")
+        sorted.isEmpty() -> EmptyState(Icons.Rounded.Folder, "No matches", "No video in this folder matches your search.")
+        else -> VideoGrid(sorted, settings.gridSize.coerceIn(1, 3), settings, actions, selection)
+    }
+}
+
+/** Sort choices for the videos inside a folder. Opens from the toolbar's sort button. */
+@Composable
+fun FolderSortSheet(current: FolderVideoSort, onPick: (FolderVideoSort) -> Unit, onDismiss: () -> Unit) {
+    GlassSheet(onDismiss) {
+        Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 24.dp)) {
+            Text("Sort videos by", Modifier.padding(12.dp), fontWeight = FontWeight.SemiBold)
+            FolderVideoSort.entries.forEach { s ->
+                ActionRow(if (current == s) Icons.Rounded.Check else Icons.Rounded.Sort, when (s) { FolderVideoSort.DATE -> "Date (newest first)"; FolderVideoSort.TITLE -> "Title (A to Z)"; FolderVideoSort.SIZE -> "Size (largest first)" }) { onPick(s); onDismiss() }
             }
         }
-        VideoGrid(sorted, settings.gridSize.coerceIn(1, 4), settings, actions, selection)
     }
 }
 
@@ -285,7 +324,7 @@ private fun PlaylistDetail(p: PlaylistSummary, actions: VideoActions, back: () -
     }
 
     menuFor?.let { (i, item) ->
-        ModalBottomSheet({ menuFor = null }) {
+        GlassSheet({ menuFor = null }) {
             Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 24.dp)) {
                 Text(item.title, Modifier.padding(12.dp), maxLines = 1)
                 ActionRow(Icons.Rounded.PlayArrow, "Play Video") { menuFor = null; actions.onPlay(queue[i], queue) }
@@ -311,7 +350,7 @@ private fun PlaylistDetail(p: PlaylistSummary, actions: VideoActions, back: () -
     }
     addFor?.let { item -> AddToPlaylistDialog(lists.filter { it.id != p.id }, { vm.copyItem(it, item) }, { name -> vm.create(name) { id -> vm.copyItem(id, item) } }) { addFor = null } }
     rearrangeFor?.let { (i, item) ->
-        ModalBottomSheet({ rearrangeFor = null }) {
+        GlassSheet({ rearrangeFor = null }) {
             Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 24.dp)) {
                 Text("Rearrange: ${item.title}", Modifier.padding(12.dp), maxLines = 1)
                 ActionRow(Icons.Rounded.VerticalAlignTop, "Move to Top") { rearrangeFor = null; vm.move(p.id, i, 0) }

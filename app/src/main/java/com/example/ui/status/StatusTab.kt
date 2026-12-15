@@ -29,13 +29,13 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.FullscreenExit
-import androidx.compose.material3.AlertDialog
+import com.example.ui.common.GlassAlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
+import com.example.ui.common.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import com.example.ui.common.GlassSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -143,7 +143,7 @@ fun StatusTab(
     }
 
     menuFor?.let { s ->
-        ModalBottomSheet({ menuFor = null }) {
+        GlassSheet({ menuFor = null }) {
             Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 24.dp)) {
                 Text(s.name, Modifier.padding(12.dp), maxLines = 1)
                 ActionRow(Icons.Rounded.Download, if (s.isSaved) "Saved to Gallery" else "Download to Storage") {
@@ -170,7 +170,7 @@ fun StatusTab(
             }
         }
     }
-    if (showInfo) AlertDialog(
+    if (showInfo) GlassAlertDialog(
         onDismissRequest = onInfoDismiss, title = { Text("Status Saver") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

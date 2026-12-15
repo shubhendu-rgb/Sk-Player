@@ -1,14 +1,246 @@
-# Sk Player (rewrite)
+<div align="center">
 
-Package `com.skplayer.org`, versionName 7.0. Kotlin, Jetpack Compose, Media3, Room, Coil.
+<img src="app/src/main/res/drawable/sk_player_icon_1781932090269.png" alt="Sk Player Logo" width="112" height="112" />
 
-## Build
-Open in Android Studio, let Gradle sync, run the `app` configuration. Release signing reads
-KEYSTORE_PATH / STORE_PASSWORD / KEY_PASSWORD from the environment, as before.
-This code was written without a compiler. Expect a few small compile errors on the first build.
+# Sk Player
 
-## Structure
-- `core/`: data, settings, database, scanning, file operations, repository, per-section view models
-- `player/`: player engine, effects, gestures, panels, notification, PiP
-- `ui/`: theme, tabs (local, folders, status), hidden videos, settings drawer, lock screen, about, app root
-- `MainActivity.kt`, `AppGraph.kt`, `AppCleanupService.kt`
+**A fast, lightweight, glass-inspired Android video player crafted with Kotlin, Jetpack Compose & Media3.**
+
+[![Version](https://img.shields.io/badge/Version-9.0-73E0C0?style=for-the-badge)](https://github.com/shubhendu-rgb/Sk-Player/releases)
+[![Android](https://img.shields.io/badge/Android-7.0%2B%20(API%2024--36)-3DDC84?style=for-the-badge&logo=android&logoColor=white)](#tech-stack--requirements)
+[![Kotlin](https://img.shields.io/badge/Kotlin-2.2-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)](#tech-stack--requirements)
+[![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white)](#tech-stack--requirements)
+[![Media3](https://img.shields.io/badge/Media3-ExoPlayer%201.3.1-FF6F00?style=for-the-badge)](#video-player)
+
+<p>
+  <a href="#screenshots">Screenshots</a> •
+  <a href="#look--customization">Look & Customization</a> •
+  <a href="#library-folders--playlists">Library & Folders</a> •
+  <a href="#video-player">Video Player</a> •
+  <a href="#privacy-statuses--extras">Privacy & Extras</a> •
+  <a href="#performance--battery">Performance</a> •
+  <a href="#build--architecture">Build & Architecture</a>
+</p>
+
+</div>
+
+---
+
+## Screenshots
+
+### App Interface & Frosted Glass Design
+
+<div align="center">
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="assets/screenshots/local-videos.jpg" alt="Local Videos Library" width="260" /><br />
+      <b>Local Videos Library</b><br />
+      <sub>Floating glass top bar & dock, custom wallpaper & font, quick-resume FAB</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="assets/screenshots/folders-tab.jpg" alt="Folders, Favourites and Sub-Navigation" width="260" /><br />
+      <b>Folders & Favourites</b><br />
+      <sub>Pinned Favourites, folder rearrange, floating Folders / Playlists / Network pill</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="assets/screenshots/settings-glass.jpg" alt="Frosted Glass Settings Sheet" width="260" /><br />
+      <b>Glass Settings Sheet</b><br />
+      <sub>Live backdrop blur behind 9 clean, organized settings categories</sub>
+    </td>
+  </tr>
+</table>
+</div>
+
+### Fullscreen Player & Interactive Side Panels
+
+<div align="center">
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="assets/screenshots/player-controls.jpg" alt="Video Player Controls and Squiggly Seek Bar" width="440" /><br />
+      <b>Modern Player HUD</b><br />
+      <sub>Squiggly seek bar, tracks, subtitles, favourites, audio FX, filters, queue & PiP</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="assets/screenshots/player-filters.jpg" alt="Auto Enhance and 15 Video Colour Filters" width="440" /><br />
+      <b>Auto Enhance & 15 Colour Filters</b><br />
+      <sub>Real-time GPU contrast, colour & Android 13+ sharpening stacked with 15 presets</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="assets/screenshots/player-queue.jpg" alt="Interactive Playback Queue Panel" width="440" /><br />
+      <b>Queue & Auto Play Next</b><br />
+      <sub>Frosted thumbnail-tinted panel with live queue counter & instant jumping</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="assets/screenshots/player-audio-effects.jpg" alt="Audio Effects, 200% Volume Boost, Equalizer, Bass Boost and 3D Audio" width="440" /><br />
+      <b>Audio Effects & 200% Volume Boost</b><br />
+      <sub>Loudness booster, multi-band Equalizer, Bass Boost & 3D Virtualizer</sub>
+    </td>
+  </tr>
+</table>
+</div>
+
+---
+
+## Look & Customization
+
+Sk Player is designed around clean **floating frosted glass** surfaces and deep visual customization without sacrificing smoothness:
+
+- **Floating Glass Navigation Bar & Top Bar** — Capsule-style glass bottom bar (*Local*, *Folders*, *Statuses*, *Settings*) and matching floating glass top bar with live backdrop blur on Android 12+ (automatically pauses in Battery Saver). Customize **blur strength**, **transparency**, **distance from bottom (0–48 dp)**, **bar width (60%–100%)**, and **toolbar offset (0–48 dp)**.
+- **Glass Pop-ups & Sheets** — Menus, dialogs, and the 9-category Settings sheet blur the screen behind them only while open, with configurable **blur strength**, **transparency**, and on/off toggle.
+- **3 Theme Modes** — **Day**, **Dark**, and true-black **AMOLED** (designed to save power on OLED displays).
+- **3 Dynamic Colour Sources** — Choose between the built-in **App colours**, **Material You** (Android 12+ system dynamic palette), or **Wallpaper** (extracts a custom Material 3 accent scheme directly from your chosen app background photo).
+- **Custom Background Photo & Font** — Set any image from your phone as the app wallpaper with adjustable **photo dimming (0–100%)**, adjust global **corner radius (0–32 dp)**, and load any custom `.ttf` font.
+- **6 Player HUD Designs** — *Midnight*, *Minimal HUD*, *Classic Dark*, *Neon Dream*, *Material You*, and *Solar Burst*, with configurable **controls shade** and **button opacity**.
+- **4 Seek Bar Styles** — *Default*, *Wavy*, *Slim*, and *Squiggly* (animated only while playing with controls visible).
+- **Optional Player Status Bar** — Keep a transparent status bar (time, battery, network) visible over video playback if preferred.
+
+---
+
+## Library, Folders & Playlists
+
+- **Instant Local Video Library** — Automatically discovers device videos via MediaStore and serves them from a local Room index for instant startup. Switch between a **1-column list** or **2–3 column grids** and sort by **Name (A–Z / Z–A)**, **Oldest / Newest**, or **Smallest / Largest**.
+- **Live Search** — Tap the magnifier in the floating top bar to filter videos on the Local tab, or folders and videos inside the Folders tab.
+- **New Video Dots** — Unplayed videos added recently (and folders containing them) display a subtle dot indicator that clears automatically once opened.
+- **Smart Resume (> 5 Minutes) & Watch History** — Tracks watch progress with a subtle bar under thumbnails. Videos **longer than 5 minutes** automatically resume where you stopped, while clips 5 minutes or shorter always play from the start. Includes a **Quick Resume** floating button and a **Watch History** screen (up to 300 entries).
+- **Multi-Select & Video Tools** — Long-press any video to batch-select (with *Select All* and live count) or open the three-dot sheet to:
+  - **Play** · **Add to playlist** · **Extract audio** *(preserves original `.m4a`, `.webm`, or `.3gp` container)*
+  - **Rename** · **Hide** · **Share** · **View Details** *(name, path, duration, size, format)* · **Delete** *(with optional vibration & synthesized trash sound)*
+- **Folders & Favourites** — Groups videos by folder with counts and total sizes, supports custom **Rearrange** ordering, per-folder sorting (*Date*, *Title*, *Size*), and pins a dedicated **Favourites** folder at the top (populated from the heart button inside the player).
+- **Playlists & Auto Web Series Detection** — Create, manage, and reorder custom playlists, or run one-tap **Series Detection** to automatically recognize episodic filenames (`S01E02`, `1x02`, `Episode 3`, etc.) and build sorted Web Series playlists.
+- **Network Streams, Suggested Channels & YouTube Links** — Play **HTTP/HTTPS**, **HLS (`.m3u8`)**, **DASH (`.mpd`)**, and **RTSP** links from **Folders → Network** or the top bar Wi-Fi button, save stream history, add suggested live TV channels to playlists, and stream personal **YouTube links** (`youtube.com`, `youtu.be`, `m.youtube.com`, Shorts, and live streams) via NewPipe Extractor (`v0.27.1`). See [`YOUTUBE_README.md`](YOUTUBE_README.md) for details.
+- **Tab Swipe Navigation** — Swipe left or right between main tabs (toggleable in Settings).
+
+---
+
+## Video Player
+
+Built on **AndroidX Media3 (ExoPlayer)** with frosted glass side panels (landscape) / bottom sheets (portrait) tinted dynamically from the currently playing video's thumbnail.
+
+### Gestures & Hardware Controls
+| Gesture / Input | Action |
+|---|---|
+| **Single tap** | Show / hide player controls |
+| **Double tap (left / right)** | Seek backward / forward |
+| **Horizontal drag** | Precision scrub with on-demand **Scrub Thumbnail Preview** *(local videos)* |
+| **Vertical drag — left side** | Adjust screen brightness *(keep swiping down at 0% to return to Auto brightness)* |
+| **Vertical drag — right side** | Adjust volume *(up to 200% with loudness boost)* |
+| **Press & hold** | Temporary fast-forward (`1.5x`, `2x`, `2.5x`, `3x`, or `4x` — configurable) |
+| **Pinch** | Switch video zoom / fit mode |
+| **Hardware volume keys** | Adjust player volume directly without blocking the video |
+| **Screen Lock button** | Lock all gestures except tap-to-unlock |
+
+### Playback, Visual & Audio Features
+- **Queue & Auto Play Next** — Browse the active folder/playlist queue with thumbnails and durations, tap any item to jump, and toggle **Auto play next**.
+- **Playback Speed** — Continuous slider (`0.25x` to `2.0x`) plus one-tap presets (`0.25x`–`2x`), independent of hold-to-speed.
+- **Auto Enhance & 15 GPU Colour Filters** — Stack 4-level **Auto Enhance** (*Off*, *Low*, *Medium*, *High* — contrast, saturation, lift, plus AGSL `RuntimeShader` sharpening on Android 13+) with 15 colour filters: *Original*, *Deep Contrast*, *Ultra Bright*, *Cinema*, *Sunset*, *Golden Glow*, *Vivid*, *Crystal*, *Warm Sunset*, *Cyberpunk*, *Vintage Noir*, *Cool Mist*, *Muted Forest*, *Glitch RGB*, and *Glitch Wave*.
+- **Audio Effects Suite** — Volume boost up to **200%** (`LoudnessEnhancer`), multi-band **Equalizer** with device presets & custom vertical band sliders, **Bass Boost**, and **3D Audio (Virtualizer)**.
+- **Multi-Track Audio & Subtitles** — Switch embedded video, audio, and subtitle tracks; sideload custom `.srt`, `.vtt`, `.ass`, `.ssa`, or `.ttml` subtitle files (remembered per video); customize subtitle **sync delay (`0` to `+10s`)**, **vertical position**, **6 text colours**, **background box**, and **outline**.
+- **Quality & Codec Control** — Cap adaptive/YouTube resolution (*Auto*, *1080p*, *720p*, *480p*, *360p*) and choose preferred codec (*H.264 / AVC*, *H.265 / HEVC*).
+- **Display & Multitasking** — Manual rotate button + **Auto rotate to fit video**, 3 resize modes (*Fit to Screen*, *Zoom / Crop to Fill*, *Stretch / Fullscreen*), **Picture-in-Picture (PiP)** with Previous / Play-Pause / Next actions, active **MediaSession notification**, and **"Open with" (`ACTION_VIEW`)** support from external apps.
+
+---
+
+## Privacy, Statuses & Extras
+
+- **Hidden Videos Vault** — Hide private videos from the gallery into a hidden vault; access them anytime by **swiping down with two fingers** on the main screen to play or unhide.
+- **App Lock & Biometric Unlock** — Secure the app with a lock code and mandatory recovery secret key (stored only as **salted SHA-256 hashes**, never plaintext) plus optional **Fingerprint / Biometric** authentication. Automatically re-locks when leaving the app (unless continuing in PiP).
+- **WhatsApp & WhatsApp Business Status Saver** — Dedicated **Statuses** tab with *All Updates*, *Photos*, and *Videos* filters, built-in full-screen photo viewer & video playback, SAF custom folder picker, automatic refresh on returning from WhatsApp, plus **Save**, **Rename**, and **Delete** actions.
+- **Interactive 12-Step First-Run Tour** — Swipeable glass onboarding walkthrough covering library, gestures, customization, privacy, battery tips, and permissions (replayable anytime via *Settings → About → Show the tutorial again*).
+- **JSON Data Backup & Restore** — Export and import settings, playlists, watch history, and saved streams as a single JSON file *(lock codes and secret keys are never exported)*.
+- **In-App GitHub Update Checker** — Checks GitHub Releases (`shubhendu-rgb/Sk-Player`) for updates and displays clean release notes with a direct download link.
+
+---
+
+## Performance & Battery
+
+Sk Player is engineered to feel effortless even on modest hardware:
+
+- **Zero Idle Footprint** — Nothing runs in the background when the app is closed; ExoPlayer, MediaSession, AudioFX, and scrub preview exist strictly while a video is open.
+- **Scroll-Aware Task Gate** — Metadata sync and thumbnail work pause automatically whenever any list or grid is scrolling and execute one job at a time on a dedicated background thread.
+- **Multi-Tier Thumbnail Pipeline** — Coil memory cache → 96 MB WebP disk LRU (`ThumbStore`) → Android's native `MediaStore` thumbnail → scaled frame fallback only for unindexed files (hidden videos & statuses), with hardware GPU bitmap upload off the UI thread and look-ahead prefetching.
+- **Low-RAM & Startup Optimization** — Adaptive ExoPlayer buffers (`10–20s` on low-RAM devices) and an AOT **Baseline Profile** (`baseline-prof.txt` + `androidx.profileinstaller`) for fast startup and silky Compose scrolling.
+
+See [`PERFORMANCE_NOTES.md`](PERFORMANCE_NOTES.md) for deeper engineering notes.
+
+---
+
+## Tech Stack & Requirements
+
+| Component | Details |
+|---|---|
+| **Application ID** | `com.skplayer.org` |
+| **Version** | `9.0` (`versionCode = 13`) |
+| **Android SDK** | Min SDK **24** (Android 7.0) · Target & Compile SDK **36** |
+| **Language & UI** | Kotlin `2.2.10` · Jetpack Compose (Material 3) · AGSL `RuntimeShader` (API 33+) |
+| **Playback** | AndroidX Media3 ExoPlayer `1.3.1` (Core, HLS, DASH, RTSP, UI, MediaSession) |
+| **Persistence** | Room `2.7.0` (KSP `2.3.5`) · Gson `2.10.1` · Debounced JSON SettingsStore |
+| **Media & Imaging** | Coil Compose `2.7.0` · Custom `ThumbStore` WebP LRU · MediaStore & SAF (`DocumentFile`) |
+| **Streaming & Security** | NewPipe Extractor `v0.27.1` · OkHttp `4.12.0` · AndroidX Biometric `1.1.0` · ProfileInstaller `1.4.1` |
+
+---
+
+## Build & Architecture
+
+### Project Structure
+
+```text
+app/src/main/java/com/example/
+├── MainActivity.kt          # Edge-to-edge host, external VIEW intents, volume keys, PiP & lock lifecycle
+├── AppGraph.kt              # Lazy dependency graph, SkApplication (Coil ImageLoader), VmFactory
+├── AppCleanupService.kt     # Session cleanup hook
+├── core/
+│   ├── db/                  # Room database (playlists, items, hidden videos, recents, favourites, streams, video index)
+│   ├── media/               # VideoScanner, StatusScanner, FileOps, Thumbs, ThumbStore, AudioExtractor, SeriesDetector
+│   ├── playback/            # PlaybackViewModel (queue, next/previous, smart >5 min resume)
+│   ├── section/             # Scoped ViewModels (Library, Status, Playlist, Hidden) & SuggestedChannels
+│   ├── settings/            # Immutable Settings snapshot & debounced SettingsStore
+│   ├── youtube/             # NewPipe Extractor resolver & OkHttp downloader
+│   ├── Background.kt        # Scroll-aware single-lane background work gate
+│   ├── Backup.kt            # JSON export & import
+│   └── Repository.kt        # Unified repository facade
+├── player/                  # ExoPlayer engine, AudioFx, 15 Filters + Auto Enhance, Gestures, Panels, SeekBars, PiP, Notifications
+└── ui/
+    ├── app/                 # AppRoot (floating glass dock & header, QuickResume, Search, Stream dialog)
+    ├── local/               # Local videos grid/list, multi-select & option sheets
+    ├── folders/             # Folders, Favourites, Playlists, Series auto-detect & Network tabs
+    ├── status/              # WhatsApp / WhatsApp Business Status Saver
+    ├── hidden/              # Two-finger swipe-down hidden videos vault
+    ├── history/             # Watch history screen
+    ├── settings/            # 9-category glass SettingsSheet & Security dialogs
+    ├── lock/                # Lock screen & BiometricPrompt integration
+    ├── tutorial/            # 12-step first-run interactive tour
+    ├── common/              # Glass, GlassPill, GlassIcon, AppBackground, NewDot, PrefetchThumbs, TrackScroll
+    ├── theme/               # Day / Dark / AMOLED, Material You & WallpaperColor seed generator
+    └── about/               # Developer card & GitHub Releases update checker
+```
+
+### Building Locally
+
+1. Open the repository in **Android Studio** (AGP `9.1.1`, JDK 17) and allow Gradle to sync.
+2. Build a debug APK:
+   ```bash
+   ./gradlew :app:assembleDebug
+   ```
+3. Build a release APK *(optional release signing reads `KEYSTORE_PATH`, `STORE_PASSWORD`, and `KEY_PASSWORD` from the environment; falls back to debug signing locally if unset)*:
+   ```bash
+   ./gradlew :app:assembleRelease
+   ```
+
+### Additional Documentation
+
+- [`PLAYER_README.md`](PLAYER_README.md) — Player engine, gestures, panels, filters, audio FX & PiP architecture
+- [`BACKEND_README.md`](BACKEND_README.md) — Core repository, Room schema, thumbnails & lifecycle design
+- [`YOUTUBE_README.md`](YOUTUBE_README.md) — Personal-use YouTube link streaming & NewPipe Extractor maintenance
+- [`PERFORMANCE_NOTES.md`](PERFORMANCE_NOTES.md) — Scroll performance, thumbnail pipeline & battery notes
+
+---
+
+<div align="center">
+
+Developed by **[shubhendu-rgb](https://github.com/shubhendu-rgb)** · Support: `skyhelp12by7@gmail.com`
+
+</div>

@@ -3,7 +3,7 @@ package com.example.ui.settings
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
+import com.example.ui.common.GlassAlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -50,7 +50,7 @@ fun PinDialogs(flow: PinFlow, store: SettingsStore, settings: Settings, onDone: 
     val needsOld = flow != PinFlow.SET
     val needsNew = flow != PinFlow.REMOVE
     val needsSecret = flow == PinFlow.SET || (flow == PinFlow.CHANGE && !settings.hasSecret)
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDone,
         title = { Text(when (flow) { PinFlow.SET -> "Set app lock code"; PinFlow.CHANGE -> "Change code"; PinFlow.REMOVE -> "Remove lock" }) },
         text = {
@@ -90,7 +90,7 @@ fun PinDialogs(flow: PinFlow, store: SettingsStore, settings: Settings, onDone: 
 /** Shown when the secret key is opened but no lock exists yet. */
 @Composable
 fun NeedLockDialog(onSetLock: () -> Unit, onDone: () -> Unit) {
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDone, title = { Text("Set a lock first") },
         text = { Text("The secret key belongs to the app lock. Set a lock code first; you will choose the secret key at the same time, and it is required to use the lock.") },
         confirmButton = { TextButton({ onDone(); onSetLock() }) { Text("Set lock code") } },
@@ -104,7 +104,7 @@ fun SecretDialog(store: SettingsStore, onDone: () -> Unit) {
     var code by remember { mutableStateOf("") }
     var word by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
-    AlertDialog(
+    GlassAlertDialog(
         onDismissRequest = onDone, title = { Text("Set Secret Key") },
         text = {
             Column {
