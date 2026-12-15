@@ -18,7 +18,7 @@
   <a href="#library-folders--playlists">Library & Folders</a> •
   <a href="#video-player">Video Player</a> •
   <a href="#privacy-statuses--extras">Privacy & Extras</a> •
-  <a href="#performance--battery">Performance</a> •
+  <a href="#download--installation">Installation</a> •
   <a href="#build--architecture">Build & Architecture</a>
 </p>
 
@@ -165,6 +165,37 @@ Sk Player is engineered to feel effortless even on modest hardware:
 - **Low-RAM & Startup Optimization** — Adaptive ExoPlayer buffers (`10–20s` on low-RAM devices) and an AOT **Baseline Profile** (`baseline-prof.txt` + `androidx.profileinstaller`) for fast startup and silky Compose scrolling.
 
 See [`PERFORMANCE_NOTES.md`](PERFORMANCE_NOTES.md) for deeper engineering notes.
+
+---
+
+## Download & Installation
+
+1. Download the latest APK from [**GitHub Releases**](https://github.com/shubhendu-rgb/Sk-Player/releases).
+2. Open the downloaded `.apk` file on your Android device.
+3. If prompted, allow **Install unknown apps** for your browser or file manager, then tap **Install**.
+
+### ⚠️ Google Play Protect Warning
+
+> [!NOTE]
+> **We sincerely apologize for the inconvenience.** Because Sk Player is an independent open-source app distributed directly through GitHub (and not on the Google Play Store), **Google Play Protect** may display an *"Unrecognized developer"* or *"Unsafe app blocked"* warning during installation.
+>
+> This happens simply because the APK is sideloaded outside the Play Store and uses storage permissions required to rename, hide, and delete local videos and read WhatsApp statuses. Sk Player is **100% open source**—every line of code is available in this repository to inspect or compile yourself.
+
+If Play Protect interrupts installation, you can install Sk Player using either method below:
+
+#### Option 1 — Install directly from the pop-up *(Recommended)*
+1. When the **Blocked by Play Protect** dialog appears, tap **More details**.
+2. Tap **Install anyway** (verify with your device PIN or fingerprint if prompted).
+
+#### Option 2 — Temporarily pause Play Protect *(if "Install anyway" does not appear)*
+1. Open the **Google Play Store** app and tap your **profile picture** in the top-right corner.
+2. Tap **Play Protect**, then tap the **Settings (⚙️)** icon in the top-right corner.
+3. Temporarily turn off **Scan apps with Play Protect**.
+4. Install the **Sk Player** APK from your downloads folder.
+5. **Re-enable protection:** Return to **Play Store → Play Protect → Settings (⚙️)** and turn **Scan apps with Play Protect** back **ON** once installation finishes.
+
+> [!TIP]
+> Prefer not to install a pre-built APK? You can always clone this repository and build the app yourself—see [Building Locally](#building-locally) below.
 
 ---
 
