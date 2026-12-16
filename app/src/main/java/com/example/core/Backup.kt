@@ -28,7 +28,7 @@ class Backup(private val context: Context, private val repo: Repository) {
     suspend fun export(target: Uri): Boolean = withContext(Dispatchers.IO) {
         runCatching {
             repo.settings.flush()
-            val safe = repo.settings.current.copy(lockHash = "", lockSalt = "", secretHash = "", secretSalt = "", wrongAttempts = 0, fingerprint = false)
+            val safe = repo.settings.current.copy(lockHash = "", lockSalt = "", secretHash = "", secretSalt = "", wrongAttempts = 0, fingerprint = false, subdlKey = "")
             val bundle = Bundle(1, safe, dao.allPlaylists(), dao.allItems(), dao.allRecents(), dao.allStreams())
             context.contentResolver.openOutputStream(target, "wt")!!.bufferedWriter().use { it.write(gson.toJson(bundle)) }
             true
@@ -44,7 +44,7 @@ class Backup(private val context: Context, private val repo: Repository) {
                 b.settings.copy(
                     lockHash = keepSecurity.lockHash, lockSalt = keepSecurity.lockSalt,
                     secretHash = keepSecurity.secretHash, secretSalt = keepSecurity.secretSalt,
-                    wrongAttempts = keepSecurity.wrongAttempts, fingerprint = keepSecurity.fingerprint,
+                    wrongAttempts = keepSecurity.wrongAttempts, fingerprint = keepSecurity.fingerprint, subdlKey = keepSecurity.subdlKey,
                 )
             }
             val existing = dao.allPlaylists()

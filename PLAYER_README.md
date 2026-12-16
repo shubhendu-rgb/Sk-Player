@@ -56,3 +56,11 @@ Source: `app/src/main/java/com/example/player/`
 ---
 
 [← Back to main README](README.md)
+
+## Repeat, sleep timer, audio output, online subtitles, menu settings
+
+- **Repeat** (Off / Repeat this video / Repeat all): in the Queue list under "Auto play next" and in the three dot menu. "Repeat this video" is handled by the player itself, so there is no gap. "Repeat all" plays through the list and starts again from the first video; it keeps going even if "Auto play next" is off.
+- **Sleep timer**: three dot menu > Sleep timer. 5 to 90 minutes, or "End of video". It pauses the video when time is up. It is one sleeping coroutine, so it uses no battery while waiting. It is not saved: a new video session starts with no timer.
+- **Audio output**: Tracks panel > "Audio output". Lists the phone speaker, wired headset and Bluetooth devices that are connected now (the list updates when you plug or unplug). "Automatic" lets the phone decide. Some phones refuse to send sound to the speaker while a Bluetooth device is connected; that is up to the phone.
+- **Find subtitles online**: Subtitles panel > "Find subtitles online". It uses SubDL (subdl.com). One-time setup: create a free account there, copy the API key (subdl.com/panel/api) and paste it in the panel. The title is filled in from the file name (add S01E02 for episodes). Tap a result and it is downloaded, converted to UTF-8 and attached to the video. The key is not included in backups. "Search on the web" opens a browser search, and "Add subtitle file" still takes a file you downloaded yourself.
+- **Three dot menu** now holds the player settings too: auto play next, repeat, rotate to fit video, hold to speed up (and its speed), status bar in player, player design, seek bar design, controls shade, button opacity, plus quick buttons to every panel.

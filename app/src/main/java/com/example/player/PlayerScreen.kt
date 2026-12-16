@@ -321,7 +321,7 @@ fun PlayerScreen(
             val close = { session.panel = Panel.NONE }
             androidx.compose.runtime.CompositionLocalProvider(LocalPlayerThumb provides (session.item?.uri ?: item.uri)) { when (session.panel) {
                 Panel.NONE -> Unit
-                Panel.MORE -> MorePanel(session, settings, design, onShare = { shareFrom(session, context) }, onClose = close)
+                Panel.MORE -> MorePanel(session, settings, settingsStore, design, onShare = { shareFrom(session, context) }, onClose = close)
                 Panel.SPEED -> SpeedPanel(session, design, close)
                 Panel.EFFECTS -> EffectsPanel(session, settings, settingsStore, design, close)
                 Panel.TRACKS -> TracksPanel(session, design, close)
@@ -329,6 +329,7 @@ fun PlayerScreen(
                 Panel.FILTERS -> FiltersPanel(session, settings, design, close)
                 Panel.QUALITY -> QualityPanel(session, design, close)
                 Panel.QUEUE -> QueuePanel(session, settings, design, close)
+                Panel.SLEEP -> SleepPanel(session, design, close)
             } }
         }
     }

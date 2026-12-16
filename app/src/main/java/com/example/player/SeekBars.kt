@@ -69,7 +69,7 @@ fun CustomSeekBar(
             targetValue = 2f * Math.PI.toFloat(),
             animationSpec = infiniteRepeatable(
                 animation = tween(durationMillis = 3500, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart
+                repeatMode = androidx.compose.animation.core.RepeatMode.Restart
             ),
             label = "WavePhase"
         )

@@ -3,7 +3,9 @@ package com.example.player
 import android.app.Activity
 import android.content.Context
 import android.content.pm.ActivityInfo
+import android.media.AudioDeviceCallback
 import android.media.AudioManager
+import android.os.SystemClock
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.runtime.Stable
@@ -29,10 +31,14 @@ import com.example.core.youtube.YoutubeResolver
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class Panel { NONE, MORE, SPEED, EFFECTS, TRACKS, SUBTITLES, FILTERS, QUALITY, QUEUE }
+enum class Panel { NONE, MORE, SPEED, EFFECTS, TRACKS, SUBTITLES, FILTERS, QUALITY, QUEUE, SLEEP }
+
+/** Repeat modes, saved in the settings as 0, 1, 2. */
+object RepeatMode { const val OFF = 0; const val ONE = 1; const val ALL = 2 }
 
 class TrackOption(val type: Int, val groupIndex: Int, val trackIndex: Int, val label: String, val detail: String, val selected: Boolean)
 
@@ -99,6 +105,26 @@ class PlayerSession(
     var customSubName by mutableStateOf<String?>(null); private set
     private var pendingCustomSubSelect = false
 
+    // online subtitle search (only used while the person searches)
+    var subResults by mutableStateOf<List<OnlineSubtitles.Result>>(emptyList()); private set
+    var subSearching by mutableStateOf(false); private set
+    var subDownloading by mutableStateOf<String?>(null); private set
+    var subStatus by mutableStateOf<String?>(null); private set
+
+    // sleep timer: 0 = no timer. sleepAtEnd = pause when this video finishes.
+    var sleepEndAtMs by mutableLongStateOf(0L); private set
+    var sleepAtEnd by mutableStateOf(false); private set
+    private var sleepJob: Job? = null
+
+    // audio output: -1 = automatic (the phone decides)
+    var outputs by mutableStateOf<List<AudioOutput>>(emptyList()); private set
+    var outputId by mutableIntStateOf(-1); private set
+    private var watchingOutputs = false
+    private val outputCallback = object : AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(added: Array<out android.media.AudioDeviceInfo>?) { refreshOutputs() }
+        override fun onAudioDevicesRemoved(removed: Array<out android.media.AudioDeviceInfo>?) { refreshOutputs() }
+    }
+
     // scrubbing
     var scrubbing by mutableStateOf(false); private set
     var scrubPositionMs by mutableLongStateOf(0L); private set
@@ -128,8 +154,14 @@ class PlayerSession(
             if (state == Player.STATE_READY) durationMs = player.duration.coerceAtLeast(0L)
             if (state == Player.STATE_ENDED) {
                 ended = true
-                val moved = onEndedCallback?.invoke() ?: false
-                if (!moved) { controlsVisible = true }
+                when {
+                    sleepAtEnd -> { cancelSleep(); controlsVisible = true; showHud("Sleep timer: video finished") }
+                    settings.current.repeatMode == RepeatMode.ALL -> repeatAll()
+                    else -> {
+                        val moved = onEndedCallback?.invoke() ?: false
+                        if (!moved) { controlsVisible = true }
+                    }
+                }
             }
         }
         override fun onVideoSizeChanged(size: VideoSize) {
@@ -151,12 +183,14 @@ class PlayerSession(
         player.addListener(listener)
         volume = currentSystemVolume()
         engine.applyQuality(quality, codec, settings.current.subtitlesOn)
+        applyRepeat()
         fx.attach(player.audioSessionId, settings.current)
         PlayerHost.session = this
         PlayerNotifications.start(this)
     }
 
     fun load(newItem: PlayItem, startMs: Long) {
+        if (sleepAtEnd && item?.id != newItem.id) cancelSleep()   // "end of this video" only belongs to that video
         item = newItem
         scrubPreview?.release()
         scrubPreview = ScrubPreview(appContext, newItem.uri, coroutineScope)
@@ -411,6 +445,84 @@ class PlayerSession(
         showHud(if (settings.current.autoPlayNext) "Auto play next: On" else "Auto play next: Off")
     }
 
+    // ---- repeat ----
+    fun setRepeat(mode: Int) {
+        settings.update { it.copy(repeatMode = mode) }
+        applyRepeat()
+        showHud(when (mode) { RepeatMode.ONE -> "Repeat: this video"; RepeatMode.ALL -> "Repeat: whole list"; else -> "Repeat: off" })
+    }
+
+    /** "Repeat this video" is done by the player itself (no gap). The sleep timer's "end of video" must be able to stop it. */
+    fun applyRepeat() {
+        player.repeatMode = if (!sleepAtEnd && settings.current.repeatMode == RepeatMode.ONE) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+    }
+
+    /** Repeat whole list: carry on through the list and start again from the first video after the last one. */
+    private fun repeatAll() {
+        when {
+            hasNext -> onNextCallback?.invoke()
+            queue.size > 1 -> onPlayAtCallback?.invoke(0)
+            else -> { player.seekTo(0); player.play(); ended = false }
+        }
+    }
+
+    // ---- sleep timer ----
+    fun startSleepTimer(minutes: Int) {
+        cancelSleep()
+        sleepEndAtMs = SystemClock.elapsedRealtime() + minutes * 60_000L
+        // sleeps until the end time, then checks the clock again (the phone's deep sleep can stretch a delay). No ticking.
+        sleepJob = coroutineScope.launch {
+            while (true) {
+                val left = sleepEndAtMs - SystemClock.elapsedRealtime()
+                if (left <= 0L) break
+                delay(left)
+            }
+            sleepEndAtMs = 0L; sleepJob = null
+            player.pause()
+            controlsVisible = true
+            showHud("Sleep timer: paused")
+        }
+        showHud("Sleep timer: $minutes min")
+    }
+
+    fun addSleepMinutes(minutes: Int) {
+        if (sleepEndAtMs > 0L) { sleepEndAtMs += minutes * 60_000L; showHud("Sleep timer +$minutes min") }
+    }
+
+    fun sleepAtEndOfVideo() {
+        cancelSleep()
+        sleepAtEnd = true
+        applyRepeat()
+        showHud("Sleep timer: end of video")
+    }
+
+    fun cancelSleep() {
+        sleepJob?.cancel(); sleepJob = null
+        sleepEndAtMs = 0L
+        if (sleepAtEnd) { sleepAtEnd = false; applyRepeat() }
+    }
+
+    // ---- audio output (phone speaker / wired / Bluetooth) ----
+    fun refreshOutputs() {
+        val list = AudioOutputs.list(appContext)
+        outputs = list
+        if (outputId != -1 && list.none { it.id == outputId }) { outputId = -1; player.setPreferredAudioDevice(null) } // that device was unplugged
+    }
+
+    fun selectOutput(o: AudioOutput?) {
+        outputId = o?.id ?: -1
+        player.setPreferredAudioDevice(o?.info)
+        showHud(if (o == null) "Audio: automatic" else "Audio: ${o.label}")
+    }
+
+    /** The phone only tells us about plugged / unplugged devices while the Tracks panel is open. */
+    fun watchOutputs(on: Boolean) {
+        if (on == watchingOutputs) return
+        watchingOutputs = on
+        if (on) { audio.registerAudioDeviceCallback(outputCallback, main); refreshOutputs() }
+        else audio.unregisterAudioDeviceCallback(outputCallback)
+    }
+
     fun toggleAutoRotate() {
         settings.update { it.copy(autoRotate = !it.autoRotate) }
         applyOrientation()
@@ -457,10 +569,47 @@ class PlayerSession(
         coroutineScope.launch {
             val name = withContext(Dispatchers.IO) { CustomSubtitles.save(appContext, cur.uri, picked) }
             if (name == null) { showHud("Could not read this subtitle file (max 5 MB)"); return@launch }
-            customSubName = name
-            if (!settings.current.subtitlesOn) setSubtitlesEnabled(true)
-            reopenWithSubtitle()
-            showHud("Subtitle added")
+            applySavedSubtitle(name)
+        }
+    }
+
+    private fun applySavedSubtitle(name: String) {
+        customSubName = name
+        if (!settings.current.subtitlesOn) setSubtitlesEnabled(true)
+        reopenWithSubtitle()
+        showHud("Subtitle added")
+    }
+
+    // ---- find subtitles online ----
+    fun searchSubtitlesOnline(query: String, lang: String) {
+        val key = settings.current.subdlKey
+        if (key.isBlank()) { subStatus = "Add your free SubDL key first."; return }
+        if (query.isBlank()) { subStatus = "Type the movie or show name."; return }
+        if (subSearching) return
+        subSearching = true; subStatus = "Searching…"; subResults = emptyList()
+        settings.update { it.copy(subtitleSearchLang = lang) }
+        coroutineScope.launch {
+            OnlineSubtitles.search(key, query, lang)
+                .onSuccess { subResults = it; subStatus = "${it.size} found. Tap one to use it." }
+                .onFailure { subStatus = it.message ?: "Search failed." }
+            subSearching = false
+        }
+    }
+
+    fun downloadOnlineSubtitle(result: OnlineSubtitles.Result, lang: String) {
+        val cur = item ?: return
+        if (yt != null || cur.isLive) { showHud("Online subtitles work for videos, not live streams or YouTube"); return }
+        if (subDownloading != null) return
+        subDownloading = result.downloadUrl; subStatus = "Downloading…"
+        coroutineScope.launch {
+            OnlineSubtitles.download(result, lang)
+                .onSuccess { (fileName, bytes) ->
+                    val saved = withContext(Dispatchers.IO) { CustomSubtitles.saveBytes(appContext, cur.uri, fileName, bytes) }
+                    if (saved == null) subStatus = "Could not save this subtitle."
+                    else { subStatus = null; panel = Panel.NONE; applySavedSubtitle(saved) }
+                }
+                .onFailure { subStatus = it.message ?: "Download failed." }
+            subDownloading = null
         }
     }
 
@@ -525,6 +674,8 @@ class PlayerSession(
 
     fun release() {
         ytJob?.cancel()
+        sleepJob?.cancel()
+        watchOutputs(false)
         main.removeCallbacksAndMessages(null)
         player.removeListener(listener)
         PlayerNotifications.stop(this)

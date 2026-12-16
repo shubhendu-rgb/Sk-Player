@@ -61,6 +61,7 @@ data class Settings(
     val resizeMode: Int = 0,
     val autoRotate: Boolean = true,
     val autoPlayNext: Boolean = true,
+    val repeatMode: Int = 0,                // 0 off, 1 repeat this video, 2 repeat the whole list
     val holdToSpeed: Boolean = true,
     val holdSpeed: Float = 2f,
     // subtitles
@@ -68,6 +69,8 @@ data class Settings(
     val subtitleBackground: Boolean = false,
     val subtitleColor: Int = -1, // white
     val subtitleOutline: Boolean = true,
+    val subdlKey: String = "",             // free SubDL API key for "find subtitles online"
+    val subtitleSearchLang: String = "EN",
     // audio effects
     val eqEnabled: Boolean = false,
     val eqPreset: Int = -1,

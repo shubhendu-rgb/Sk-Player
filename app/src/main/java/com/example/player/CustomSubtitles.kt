@@ -57,6 +57,17 @@ object CustomSubtitles {
         name
     }.getOrNull()
 
+    /** Saves subtitle text that was downloaded (already UTF-8). Returns the name shown in the panel, or null. Run off the main thread. */
+    fun saveBytes(context: Context, videoUri: String, fileName: String, bytes: ByteArray): String? = runCatching {
+        if (bytes.isEmpty() || bytes.size > MAX_BYTES) return@runCatching null
+        val ext = fileName.substringAfterLast('.', "srt").lowercase().take(5)
+        val file = File(dir(context), "${videoUri.hashCode().toUInt()}_${System.currentTimeMillis()}.$ext")
+        file.writeBytes(bytes)
+        clear(context, videoUri)
+        prefs(context).edit().putString(videoUri, file.absolutePath + "|" + fileName).apply()
+        fileName
+    }.getOrNull()
+
     private fun entry(context: Context, videoUri: String): Pair<File, String>? {
         val raw = prefs(context).getString(videoUri, null) ?: return null
         val path = raw.substringBefore('|'); val name = raw.substringAfter('|', File(path).name)

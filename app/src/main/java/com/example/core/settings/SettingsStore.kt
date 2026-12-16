@@ -172,12 +172,15 @@ class SettingsStore(context: Context) {
             resizeMode = p.getInt("resize", d.resizeMode),
             autoRotate = p.getBoolean("auto_rotate", d.autoRotate),
             autoPlayNext = p.getBoolean("auto_next", d.autoPlayNext),
+            repeatMode = p.getInt("repeat_mode", d.repeatMode).coerceIn(0, 2),
             holdToSpeed = p.getBoolean("hold_speed_on", d.holdToSpeed),
             holdSpeed = p.getFloat("hold_speed", d.holdSpeed),
             subtitlesOn = p.getBoolean("sub_on", d.subtitlesOn),
             subtitleBackground = p.getBoolean("sub_bg", d.subtitleBackground),
             subtitleColor = p.getInt("sub_color", d.subtitleColor),
             subtitleOutline = p.getBoolean("sub_outline", d.subtitleOutline),
+            subdlKey = p.getString("subdl_key", "") ?: "",
+            subtitleSearchLang = p.getString("sub_search_lang", d.subtitleSearchLang) ?: d.subtitleSearchLang,
             eqEnabled = p.getBoolean("eq_on", d.eqEnabled),
             eqPreset = p.getInt("eq_preset", d.eqPreset),
             eqBands = decodeBands(p.getString("eq_bands", "") ?: ""),
@@ -231,12 +234,15 @@ class SettingsStore(context: Context) {
             .putInt("resize", s.resizeMode)
             .putBoolean("auto_rotate", s.autoRotate)
             .putBoolean("auto_next", s.autoPlayNext)
+            .putInt("repeat_mode", s.repeatMode)
             .putBoolean("hold_speed_on", s.holdToSpeed)
             .putFloat("hold_speed", s.holdSpeed)
             .putBoolean("sub_on", s.subtitlesOn)
             .putBoolean("sub_bg", s.subtitleBackground)
             .putInt("sub_color", s.subtitleColor)
             .putBoolean("sub_outline", s.subtitleOutline)
+            .putString("subdl_key", s.subdlKey)
+            .putString("sub_search_lang", s.subtitleSearchLang)
             .putBoolean("eq_on", s.eqEnabled)
             .putInt("eq_preset", s.eqPreset)
             .putString("eq_bands", s.eqBands.entries.joinToString(",") { "${it.key}:${it.value}" })

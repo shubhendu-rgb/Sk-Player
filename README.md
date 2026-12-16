@@ -6,7 +6,7 @@
 
 **A fast, lightweight, glass-inspired Android video player crafted with Kotlin, Jetpack Compose & Media3.**
 
-[![Version](https://img.shields.io/badge/Version-9.0-73E0C0?style=for-the-badge)](https://github.com/shubhendu-rgb/Sk-Player/releases)
+[![Version](https://img.shields.io/badge/Version-9.1-73E0C0?style=for-the-badge)](https://github.com/shubhendu-rgb/Sk-Player/releases)
 [![Android](https://img.shields.io/badge/Android-7.0%2B%20(API%2024--36)-3DDC84?style=for-the-badge&logo=android&logoColor=white)](#tech-stack--requirements)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.2-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)](#tech-stack--requirements)
 [![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white)](#tech-stack--requirements)
@@ -134,11 +134,12 @@ Built on **AndroidX Media3 (ExoPlayer)** with frosted glass side panels (landsca
 | **Screen Lock button** | Lock all gestures except tap-to-unlock |
 
 ### Playback, Visual & Audio Features
-- **Queue & Auto Play Next** — Browse the active folder/playlist queue with thumbnails and durations, tap any item to jump, and toggle **Auto play next**.
-- **Playback Speed** — Continuous slider (`0.25x` to `2.0x`) plus one-tap presets (`0.25x`–`2x`), independent of hold-to-speed.
+- **Queue, Repeat & Auto Play Next** — Browse the active folder/playlist queue with video thumbnails and durations, tap any item to jump, toggle **Auto play next**, or choose **Repeat** (*Off*, *Repeat this video*, or *Repeat all*).
+- **Sleep Timer** — Pause playback automatically after **5–90 minutes** (with `+5 min` quick extend) or at **End of video**, powered by a single sleeping coroutine with zero battery drain while waiting.
+- **Playback Speed & In-Player Settings Menu** — Continuous speed slider (`0.25x` to `2.0x`) plus quick presets, and an expanded **More** menu inside the player for quick access to all panels plus **Rotate to fit video**, **Hold to speed up**, **Status bar in player**, **Player design**, **Seek bar design**, **Controls shade**, and **Button opacity**.
 - **Auto Enhance & 15 GPU Colour Filters** — Stack 4-level **Auto Enhance** (*Off*, *Low*, *Medium*, *High* — contrast, saturation, lift, plus AGSL `RuntimeShader` sharpening on Android 13+) with 15 colour filters: *Original*, *Deep Contrast*, *Ultra Bright*, *Cinema*, *Sunset*, *Golden Glow*, *Vivid*, *Crystal*, *Warm Sunset*, *Cyberpunk*, *Vintage Noir*, *Cool Mist*, *Muted Forest*, *Glitch RGB*, and *Glitch Wave*.
-- **Audio Effects Suite** — Volume boost up to **200%** (`LoudnessEnhancer`), multi-band **Equalizer** with device presets & custom vertical band sliders, **Bass Boost**, and **3D Audio (Virtualizer)**.
-- **Multi-Track Audio & Subtitles** — Switch embedded video, audio, and subtitle tracks; sideload custom `.srt`, `.vtt`, `.ass`, `.ssa`, or `.ttml` subtitle files (remembered per video); customize subtitle **sync delay (`0` to `+10s`)**, **vertical position**, **6 text colours**, **background box**, and **outline**.
+- **Audio Effects & Audio Output Switcher** — Volume boost up to **200%** (`LoudnessEnhancer`), multi-band **Equalizer** with device presets & custom vertical band sliders, **Bass Boost**, and **3D Audio (Virtualizer)**, plus live **Audio output** switching (*Automatic*, *Phone speaker*, *Wired headset*, or connected *Bluetooth* devices) in **Tracks**.
+- **Multi-Track Audio, Online & Custom Subtitles** — Switch embedded video, audio, and subtitle tracks; search & download subtitles online in 15 languages via **SubDL** (using your free API key, auto-cleaned titles, ZIP extraction & UTF-8 conversion) or search the web; sideload `.srt`, `.vtt`, `.ass`, `.ssa`, or `.ttml` files (remembered per video); and customize **sync delay (`0` to `+10s`)**, **vertical position**, **6 text colours**, **background box**, and **outline**.
 - **Quality & Codec Control** — Cap adaptive/YouTube resolution (*Auto*, *1080p*, *720p*, *480p*, *360p*) and choose preferred codec (*H.264 / AVC*, *H.265 / HEVC*).
 - **Display & Multitasking** — Manual rotate button + **Auto rotate to fit video**, 3 resize modes (*Fit to Screen*, *Zoom / Crop to Fill*, *Stretch / Fullscreen*), **Picture-in-Picture (PiP)** with Previous / Play-Pause / Next actions, active **MediaSession notification**, and **"Open with" (`ACTION_VIEW`)** support from external apps.
 
@@ -150,7 +151,7 @@ Built on **AndroidX Media3 (ExoPlayer)** with frosted glass side panels (landsca
 - **App Lock & Biometric Unlock** — Secure the app with a lock code and mandatory recovery secret key (stored only as **salted SHA-256 hashes**, never plaintext) plus optional **Fingerprint / Biometric** authentication. Automatically re-locks when leaving the app (unless continuing in PiP).
 - **WhatsApp & WhatsApp Business Status Saver** — Dedicated **Statuses** tab with *All Updates*, *Photos*, and *Videos* filters, built-in full-screen photo viewer & video playback, SAF custom folder picker, automatic refresh on returning from WhatsApp, plus **Save**, **Rename**, and **Delete** actions.
 - **Interactive 12-Step First-Run Tour** — Swipeable glass onboarding walkthrough covering library, gestures, customization, privacy, battery tips, and permissions (replayable anytime via *Settings → About → Show the tutorial again*).
-- **JSON Data Backup & Restore** — Export and import settings, playlists, watch history, and saved streams as a single JSON file *(lock codes and secret keys are never exported)*.
+- **JSON Data Backup & Restore** — Export and import settings, playlists, watch history, and saved streams as a single JSON file *(lock codes, secret keys, and your SubDL API key are never exported)*.
 - **In-App GitHub Update Checker** — Checks GitHub Releases (`shubhendu-rgb/Sk-Player`) for updates and displays clean release notes with a direct download link.
 
 ---
@@ -204,7 +205,7 @@ If Play Protect interrupts installation, you can install Sk Player using either 
 | Component | Details |
 |---|---|
 | **Application ID** | `com.skplayer.org` |
-| **Version** | `9.0` (`versionCode = 13`) |
+| **Version** | `9.1` (`versionCode = 14`) |
 | **Android SDK** | Min SDK **24** (Android 7.0) · Target & Compile SDK **36** |
 | **Language & UI** | Kotlin `2.2.10` · Jetpack Compose (Material 3) · AGSL `RuntimeShader` (API 33+) |
 | **Playback** | AndroidX Media3 ExoPlayer `1.3.1` (Core, HLS, DASH, RTSP, UI, MediaSession) |

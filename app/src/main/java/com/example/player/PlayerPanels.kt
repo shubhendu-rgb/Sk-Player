@@ -11,6 +11,21 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
+import com.example.core.settings.SeekStyle
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredWidth
@@ -78,6 +93,40 @@ private fun ToggleRow(label: String, checked: Boolean, d: DesignSpec, onChange: 
     }
 }
 
+@Composable
+private fun SliderRow(label: String, valueText: String, value: Float, range: ClosedFloatingPointRange<Float>, d: DesignSpec, onChange: (Float) -> Unit) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(label, color = d.onPanel, modifier = Modifier.weight(1f))
+            Text(valueText, color = d.accent, fontSize = 13.sp)
+        }
+        Slider(value = value, onValueChange = onChange, valueRange = range)
+    }
+}
+
+/** Repeat: off / this video / the whole list. Shown in the queue and in the three dot menu. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RepeatRow(s: PlayerSession, settings: Settings, d: DesignSpec) {
+    Section("Repeat", d) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Chip("Off", settings.repeatMode == RepeatMode.OFF, d) { s.setRepeat(RepeatMode.OFF) }
+            Chip("Repeat this video", settings.repeatMode == RepeatMode.ONE, d) { s.setRepeat(RepeatMode.ONE) }
+            Chip("Repeat all", settings.repeatMode == RepeatMode.ALL, d) { s.setRepeat(RepeatMode.ALL) }
+        }
+        if (settings.repeatMode == RepeatMode.ALL) Text(
+            "Plays through the list and starts again from the first video.",
+            color = d.onPanel.copy(alpha = 0.7f), fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp),
+        )
+    }
+}
+
+private fun openUrl(context: android.content.Context, url: String) {
+    runCatching {
+        context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+}
+
 /** The picture of the video that is playing. The panels use it to tint their frosted background. */
 val LocalPlayerThumb = androidx.compose.runtime.compositionLocalOf<String?> { null }
 
@@ -112,8 +161,8 @@ fun PanelFrame(title: String, d: DesignSpec, onClose: () -> Unit, content: @Comp
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.40f))
         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClose)) {
         val landscape = maxWidth > maxHeight
-        val frame = if (landscape) Modifier.align(Alignment.CenterEnd).width(380.dp).fillMaxHeight()
-        else Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = maxHeight * 0.72f)
+        val frame = if (landscape) Modifier.align(Alignment.CenterEnd).width(380.dp).fillMaxHeight().imePadding()
+        else Modifier.align(Alignment.BottomCenter).fillMaxWidth().imePadding().heightIn(max = maxHeight * 0.72f)
         Box(
             frame.clip(RoundedCornerShape(24.dp))
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
@@ -137,6 +186,7 @@ fun PanelFrame(title: String, d: DesignSpec, onClose: () -> Unit, content: @Comp
 @Composable
 fun QueuePanel(s: PlayerSession, settings: Settings, d: DesignSpec, onClose: () -> Unit) = PanelFrame("Queue", d, onClose) {
     ToggleRow("Auto play next", settings.autoPlayNext, d) { s.toggleAutoPlay() }
+    RepeatRow(s, settings, d)
     Text(
         if (s.queue.size > 1) "${s.queueIndex + 1} of ${s.queue.size}" else "Only this video is in the list.",
         color = d.onPanel.copy(alpha = 0.7f), fontSize = 12.sp, modifier = Modifier.padding(vertical = 8.dp),
@@ -239,6 +289,17 @@ fun TracksPanel(s: PlayerSession, d: DesignSpec, onClose: () -> Unit) = PanelFra
             s.audioTracks.forEach { Chip(it.label, it.selected, d) { s.selectTrack(it) } }
         }
     }
+    DisposableEffect(Unit) { s.watchOutputs(true); onDispose { s.watchOutputs(false) } }
+    Section("Audio output", d) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Chip("Automatic", s.outputId == -1, d) { s.selectOutput(null) }
+            s.outputs.forEach { o -> Chip(o.label, s.outputId == o.id, d) { s.selectOutput(o) } }
+        }
+        Text(
+            "Choose where the sound plays: the phone speaker, a wired headset or a Bluetooth device that is connected now.",
+            color = d.onPanel.copy(alpha = 0.7f), fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp),
+        )
+    }
     Section("Subtitle Track", d) {
         if (s.textTracks.isEmpty()) Text("No embedded tracks found", color = d.onPanel.copy(alpha = 0.7f))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -272,6 +333,7 @@ fun SubtitlesPanel(s: PlayerSession, settings: Settings, store: SettingsStore, d
             if (s.customSubName != null) Chip("Remove", false, d) { s.removeCustomSubtitle() }
         }
     }
+    OnlineSubtitlesSection(s, settings, store, d)
     Section("Sync (later only)", d) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { s.adjustSubtitleDelay(-50) }) { Icon(Icons.Rounded.Remove, "Less delay", tint = d.onPanel) }
@@ -339,16 +401,131 @@ fun QualityPanel(s: PlayerSession, d: DesignSpec, onClose: () -> Unit) = PanelFr
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun MorePanel(s: PlayerSession, settings: Settings, d: DesignSpec, onShare: () -> Unit, onClose: () -> Unit) = PanelFrame("More", d, onClose) {
-    ToggleRow("Auto play next", settings.autoPlayNext, d) { s.toggleAutoPlay() }
-    ToggleRow("Rotate to fit video", settings.autoRotate, d) { s.toggleAutoRotate() }
+private fun OnlineSubtitlesSection(s: PlayerSession, settings: Settings, store: SettingsStore, d: DesignSpec) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var query by remember(s.item?.id) { mutableStateOf(OnlineSubtitles.cleanTitle(s.item?.title.orEmpty())) }
+    var lang by remember { mutableStateOf(settings.subtitleSearchLang) }
+    var editKey by remember { mutableStateOf(settings.subdlKey.isBlank()) }
+    var keyText by remember { mutableStateOf(settings.subdlKey) }
+    val colors = OutlinedTextFieldDefaults.colors(
+        focusedTextColor = d.onPanel, unfocusedTextColor = d.onPanel, cursorColor = d.accent,
+        focusedBorderColor = d.accent, unfocusedBorderColor = d.onPanel.copy(alpha = 0.4f),
+    )
+    Section("Find subtitles online", d) {
+        if (editKey) {
+            Text(
+                "One-time setup: make a free account on subdl.com, copy your API key and paste it here. Searching and downloading then work from the player.",
+                color = d.onPanel, fontSize = 13.sp, modifier = Modifier.padding(bottom = 6.dp),
+            )
+            OutlinedTextField(
+                value = keyText, onValueChange = { keyText = it.trim() }, singleLine = true, colors = colors,
+                textStyle = TextStyle(color = d.onPanel, fontSize = 14.sp), modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text("SubDL API key", color = d.onPanel.copy(alpha = 0.5f)) },
+            )
+            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Chip("Get free key", false, d) { openUrl(context, OnlineSubtitles.KEY_PAGE) }
+                Chip("Save key", true, d) { store.update { it.copy(subdlKey = keyText.trim()) }; editKey = keyText.isBlank() }
+            }
+        } else {
+            val search = { s.searchSubtitlesOnline(query, lang) }
+            OutlinedTextField(
+                value = query, onValueChange = { query = it }, singleLine = true, colors = colors,
+                textStyle = TextStyle(color = d.onPanel, fontSize = 14.sp), modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text("Movie or show name (add S01E02 for episodes)", color = d.onPanel.copy(alpha = 0.5f)) },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { search() }),
+            )
+            FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OnlineSubtitles.languages.forEach { l -> Chip(l.label, lang == l.code, d) { lang = l.code } }
+            }
+            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Chip(if (s.subSearching) "Searching…" else "Search", true, d) { search() }
+                Chip("Search on the web", false, d) { openUrl(context, "https://www.google.com/search?q=" + android.net.Uri.encode("$query subtitles srt")) }
+                Chip("Change key", false, d) { editKey = true }
+            }
+            s.subStatus?.let { Text(it, color = d.onPanel.copy(alpha = 0.8f), fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)) }
+            s.subResults.forEach { r ->
+                val busy = s.subDownloading == r.downloadUrl
+                Column(
+                    Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(12.dp)).background(d.onPanel.copy(alpha = 0.08f))
+                        .clickable { s.downloadOnlineSubtitle(r, lang) }.padding(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Text(r.title, color = d.onPanel, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        if (busy) "Downloading…" else listOf(r.language, r.author).filter { it.isNotBlank() }.joinToString(" · "),
+                        color = d.onPanel.copy(alpha = 0.6f), fontSize = 11.sp,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SleepPanel(s: PlayerSession, d: DesignSpec, onClose: () -> Unit) = PanelFrame("Sleep timer", d, onClose) {
+    var now by remember { mutableLongStateOf(android.os.SystemClock.elapsedRealtime()) }
+    // the countdown is only drawn (and only ticks) while this panel is open
+    LaunchedEffect(s.sleepEndAtMs) { while (s.sleepEndAtMs > 0L) { now = android.os.SystemClock.elapsedRealtime(); delay(1000) } }
+    val left = (s.sleepEndAtMs - now).coerceAtLeast(0L)
+    Text(
+        when {
+            s.sleepAtEnd -> "Pauses when this video ends"
+            s.sleepEndAtMs > 0L -> "Pauses in ${com.example.core.formatDuration(left)}"
+            else -> "Off"
+        },
+        color = d.accent, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp),
+    )
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Chip("Speed", false, d) { s.panel = Panel.SPEED }
-        Chip("Audio Effects", false, d) { s.panel = Panel.EFFECTS }
-        Chip("Tracks", false, d) { s.panel = Panel.TRACKS }
-        Chip("Subtitles", false, d) { s.panel = Panel.SUBTITLES }
-        Chip("Filters", false, d) { s.panel = Panel.FILTERS }
-        Chip("Quality & Codec", false, d) { s.panel = Panel.QUALITY }
-        Chip("Share", false, d) { onClose(); onShare() }
+        listOf(5, 10, 15, 30, 45, 60, 90).forEach { m -> Chip("$m min", false, d) { s.startSleepTimer(m); onClose() } }
+        if (s.item?.isLive != true) Chip("End of video", s.sleepAtEnd, d) { s.sleepAtEndOfVideo(); onClose() }
+    }
+    if (s.sleepEndAtMs > 0L || s.sleepAtEnd) Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (s.sleepEndAtMs > 0L) Chip("+5 min", false, d) { s.addSleepMinutes(5) }
+        Chip("Turn off", false, d) { s.cancelSleep(); s.showHud("Sleep timer off") }
+    }
+    Text("The video pauses when time is up. Nothing runs in between, so it uses no extra battery.",
+        color = d.onPanel.copy(alpha = 0.7f), fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp))
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun MorePanel(s: PlayerSession, settings: Settings, store: SettingsStore, d: DesignSpec, onShare: () -> Unit, onClose: () -> Unit) = PanelFrame("More", d, onClose) {
+    Section("Tools", d) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Chip("Speed", false, d) { s.panel = Panel.SPEED }
+            Chip("Audio Effects", false, d) { s.panel = Panel.EFFECTS }
+            Chip("Tracks & Output", false, d) { s.panel = Panel.TRACKS }
+            Chip("Subtitles", false, d) { s.panel = Panel.SUBTITLES }
+            Chip("Filters", false, d) { s.panel = Panel.FILTERS }
+            Chip("Quality & Codec", false, d) { s.panel = Panel.QUALITY }
+            Chip("Queue", false, d) { s.panel = Panel.QUEUE }
+            Chip(if (s.sleepEndAtMs > 0L || s.sleepAtEnd) "Sleep timer (on)" else "Sleep timer", s.sleepEndAtMs > 0L || s.sleepAtEnd, d) { s.panel = Panel.SLEEP }
+            Chip("Share", false, d) { onClose(); onShare() }
+        }
+    }
+    Section("Playback", d) {
+        ToggleRow("Auto play next", settings.autoPlayNext, d) { s.toggleAutoPlay() }
+        RepeatRow(s, settings, d)
+        ToggleRow("Rotate to fit video", settings.autoRotate, d) { s.toggleAutoRotate() }
+        ToggleRow("Hold to speed up", settings.holdToSpeed, d) { v -> store.update { it.copy(holdToSpeed = v) } }
+        if (settings.holdToSpeed) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(1.5f, 2f, 2.5f, 3f, 4f).forEach { sp -> Chip("${sp}x", settings.holdSpeed == sp, d) { store.update { it.copy(holdSpeed = sp) } } }
+        }
+        ToggleRow("Status bar in player", settings.playerStatusBar, d) { v -> store.update { it.copy(playerStatusBar = v) } }
+    }
+    Section("Player design", d) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            PlayerDesignLabels.forEach { (k, v) -> Chip(v, settings.playerDesign == k, d) { store.update { it.copy(playerDesign = k) } } }
+        }
+    }
+    Section("Seek bar design", d) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SeekStyle.entries.forEach { st -> Chip(st.name.lowercase().replaceFirstChar { c -> c.uppercase() }, settings.seekStyle == st, d) { store.update { it.copy(seekStyle = st) } } }
+        }
+    }
+    Section("Controls", d) {
+        SliderRow("Controls shade", "${(settings.playerBgOpacity * 100).toInt()}%", settings.playerBgOpacity, 0f..1f, d) { v -> store.update { it.copy(playerBgOpacity = v) } }
+        SliderRow("Button opacity", "${(settings.navButtonOpacity / 0.6f * 100).toInt()}%", settings.navButtonOpacity, 0f..0.6f, d) { v -> store.update { it.copy(navButtonOpacity = v) } }
     }
 }
