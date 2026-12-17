@@ -7,11 +7,14 @@ Supports `youtube.com`, `youtu.be`, `m.youtube.com`, Shorts, and live stream lin
 
 - `core/youtube/YoutubeResolver.kt` resolves playable stream URLs using **NewPipe Extractor (`v0.27.1`)** over OkHttp (`SkDownloader.kt`).
 - Standard videos merge separate adaptive video and audio streams in Media3 ExoPlayer. Maximum resolution follows the player's **Quality & Codec** panel (*Auto* defaults to `720p` on low-RAM phones and `1080p` otherwise).
-- If the adaptive pair is refused, the player automatically falls back to a combined muxed stream.
+- The resolver reads both YouTube's combined streams and its separate video-only streams (YouTube now serves most qualities separately).
+- If the adaptive pair is refused, the player falls back to a combined stream, then to YouTube's HLS playlist.
 - Live streams play over **HLS**. Videos watched for over a minute appear in **Watch History** (and videos longer than 5 minutes resume where you left off).
 - Streaming only — nothing is downloaded to disk.
 
 ## Updating the Extractor
+
+v0.27.1 is the newest release at the time of writing, so first try Retry; a newer tag only helps once one is published.
 
 YouTube periodically updates its playback endpoints. If YouTube links stop resolving:
 

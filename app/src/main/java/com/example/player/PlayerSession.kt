@@ -110,6 +110,14 @@ class PlayerSession(
     var subSearching by mutableStateOf(false); private set
     var subDownloading by mutableStateOf<String?>(null); private set
     var subStatus by mutableStateOf<String?>(null); private set
+    /** Searches left today with the built-in free key (only matters while the person has no key of their own). */
+    var subFreeLeft by mutableIntStateOf(OnlineSubtitles.freeLeft(appContext)); private set
+    fun refreshSubQuota() { subFreeLeft = OnlineSubtitles.freeLeft(appContext) }
+
+    /** The picture quality the file really has (local videos). Null until the player has read it. */
+    var videoInfo by mutableStateOf<VideoInfo?>(null); private set
+    /** True for a file on this phone, false for a web link, YouTube video or channel. */
+    val isLocalVideo: Boolean get() = isLocalItem(item)
 
     // sleep timer: 0 = no timer. sleepAtEnd = pause when this video finishes.
     var sleepEndAtMs by mutableLongStateOf(0L); private set
@@ -198,7 +206,10 @@ class PlayerSession(
         ended = false; error = null; positionMs = startMs; durationMs = newItem.durationMs
         cues = null
         ytJob?.cancel(); yt = null; ytStage = 0; formatRetry = 0
+        videoInfo = null
         val isYt = YoutubeResolver.isYoutubeUrl(newItem.uri)
+        // a file on this phone always plays at its own (original) quality: no height limit is carried over from a stream
+        if (isLocalItem(newItem)) { _quality = VideoQuality.AUTO; engine.applyQuality(VideoQuality.AUTO, _codec, settings.current.subtitlesOn) }
         customSubName = if (isYt) null else CustomSubtitles.nameFor(appContext, newItem.uri)
         pendingCustomSubSelect = customSubName != null
         if (isYt) resolveYoutube(newItem, startMs)
@@ -246,19 +257,29 @@ class PlayerSession(
             engine.open(current.copy(uri = hls), 0, MimeTypes.APPLICATION_M3U8)
             return
         }
-        val pick = r.pick(youtubeHeightCap(), adaptive = ytStage == 0)
-        if (pick == null) { error = "No playable stream was found for this video"; return }
-        engine.openSeparate(pick.first.url, pick.second?.url, r.title, startMs)
+        val cap = youtubeHeightCap()
+        engine.applyMaxHeight(cap, _codec, settings.current.subtitlesOn)   // also limits the HLS playlist (last fallback below)
+        // stage 0: separate video + audio, stage 1: one combined stream, stage 2: YouTube's HLS playlist
+        val pick = if (ytStage < 2) r.pick(cap, adaptive = ytStage == 0) else null
+        if (pick != null) { engine.openSeparate(pick.first.url, pick.second?.url, r.title, startMs); return }
+        val hls = r.hlsUrl
+        if (hls == null) { isBuffering = false; error = "No playable stream was found for this video"; return }
+        ytStage = 2
+        engine.open(current.copy(uri = hls), startMs, MimeTypes.APPLICATION_M3U8)
     }
 
     /** Clear reasons instead of ExoPlayer's generic "Source error", plus two automatic second tries. */
     private fun handleError(e: PlaybackException) {
         val httpError = generateSequence<Throwable>(e) { it.cause }.filterIsInstance<HttpDataSource.InvalidResponseCodeException>().firstOrNull()
-        // YouTube: if the separate video+audio pair is refused, try one combined stream
-        if (yt != null && ytStage == 0 && !(yt?.isLive ?: true)) {
-            ytStage = 1
-            playYoutube(player.currentPosition.coerceAtLeast(0L))
-            return
+        // YouTube: if the separate video+audio pair is refused, try one combined stream, then the HLS playlist
+        val ytNow = yt
+        if (ytNow != null && !ytNow.isLive && ytStage < 2) {
+            val next = ytStage + 1
+            if (next == 1 || ytNow.hlsUrl != null) {
+                ytStage = next
+                playYoutube(player.currentPosition.coerceAtLeast(0L))
+                return
+            }
         }
         val local = isLocalItem(item)
         // a link without a file extension may be a live-stream playlist: try HLS, then DASH (never for files on the phone)
@@ -568,6 +589,7 @@ class PlayerSession(
 
     // ---- quality and tracks ----
     fun setQuality(q: VideoQuality) {
+        if (isLocalItem(item)) return   // a file on this phone has one quality: its own (shown in the Quality panel)
         _quality = q
         if (yt != null && yt?.isLive == false) { ytStage = 0; playYoutube(player.currentPosition.coerceAtLeast(0L)) } // YouTube: rebuild at the new height
         else engine.applyQuality(q, _codec, settings.current.subtitlesOn)
@@ -609,16 +631,20 @@ class PlayerSession(
 
     // ---- find subtitles online ----
     fun searchSubtitlesOnline(query: String, lang: String) {
-        val key = settings.current.subdlKey
-        if (key.isBlank()) { subStatus = "Add your free SubDL key first."; return }
+        val own = settings.current.subdlKey.trim()
         if (query.isBlank()) { subStatus = "Type the movie or show name."; return }
         if (subSearching) return
+        if (own.isBlank() && OnlineSubtitles.freeLeft(appContext) <= 0) {
+            subStatus = "The free limit (${OnlineSubtitles.FREE_PER_DAY} searches a day) is used up. It resets tomorrow, or add your own free SubDL key below for unlimited searches."
+            return
+        }
         subSearching = true; subStatus = "Searching…"; subResults = emptyList()
         settings.update { it.copy(subtitleSearchLang = lang) }
         coroutineScope.launch {
-            OnlineSubtitles.search(key, query, lang)
+            OnlineSubtitles.search(appContext, own, query, lang)
                 .onSuccess { subResults = it; subStatus = "${it.size} found. Tap one to use it." }
                 .onFailure { subStatus = it.message ?: "Search failed." }
+            refreshSubQuota()
             subSearching = false
         }
     }
@@ -677,6 +703,11 @@ class PlayerSession(
             }
         }
         audioTracks = a; textTracks = t; videoTracks = v
+        videoInfo = tracks.groups.firstNotNullOfOrNull { g ->
+            if (g.type != C.TRACK_TYPE_VIDEO) null else (0 until g.length).firstOrNull { g.isTrackSelected(it) }?.let { g.getTrackFormat(it) }
+        }?.takeIf { it.width > 0 && it.height > 0 }?.let { f ->
+            VideoInfo(f.width, f.height, f.frameRate.takeIf { it > 0f }, codecName(f.sampleMimeType), if (f.bitrate > 0) f.bitrate / 1000 else 0)
+        }
         if (pendingCustomSubSelect) {
             val gi = tracks.groups.indexOfFirst { g ->
                 g.type == C.TRACK_TYPE_TEXT && (0 until g.length).any { i ->
@@ -713,6 +744,22 @@ class PlayerSession(
         activity.window.attributes = activity.window.attributes.apply { screenBrightness = -1f }
         if (PlayerHost.session === this) PlayerHost.session = null
     }
+}
+
+/** The real picture format of the playing file: what the Quality panel shows as "original quality". */
+class VideoInfo(val width: Int, val height: Int, val fps: Float?, val codec: String, val kbps: Int) {
+    /** 1920x1080 is "1080p", a phone video of 1080x1920 too; 3840x2160 is "4K". */
+    val label: String get() = minOf(width, height).let { if (it >= 2160) "4K (${it}p)" else "${it}p" }
+}
+
+private fun codecName(mime: String?): String = when (mime) {
+    MimeTypes.VIDEO_H264 -> "H.264"
+    MimeTypes.VIDEO_H265 -> "H.265 (HEVC)"
+    MimeTypes.VIDEO_AV1 -> "AV1"
+    MimeTypes.VIDEO_VP9 -> "VP9"
+    MimeTypes.VIDEO_VP8 -> "VP8"
+    null -> "Unknown"
+    else -> mime.orEmpty().substringAfter('/').uppercase()
 }
 
 private const val MIN_BRIGHTNESS = 0.01f   // 0.0 turns the screen fully off on some phones

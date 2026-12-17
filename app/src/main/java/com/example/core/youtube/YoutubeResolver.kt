@@ -84,7 +84,10 @@ object YoutubeResolver {
 
             fun heightOf(resolution: String?) = resolution?.takeWhile { it.isDigit() }?.toIntOrNull() ?: 0
 
-            val video = info.videoStreams
+            // YouTube now hands out most qualities as separate video-only streams (info.videoOnlyStreams). The old code only read
+            // info.videoStreams (video + sound together), which YouTube has mostly stopped offering: that caused
+            // "No playable stream was found". Both lists are read now.
+            val video = (info.videoStreams.orEmpty() + info.videoOnlyStreams.orEmpty())
                 .filter { it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && !it.content.isNullOrEmpty() }
                 .map { YtStream(it.content, heightOf(it.resolution), it.format?.mimeType.orEmpty(), it.isVideoOnly, 0) }
                 // tallest first; at the same height prefer MP4 (H.264), which most phones decode in hardware
@@ -97,7 +100,8 @@ object YoutubeResolver {
 
             val hls = info.hlsUrl?.takeIf { it.isNotEmpty() }
             if (live && hls == null) error("This live stream has no playable address")
-            if (!live && video.isEmpty()) error("No playable stream was found for this video")
+            // no direct streams at all: the HLS playlist (when YouTube gives one) is the last way to play it
+            if (!live && video.isEmpty() && hls == null) error("No playable stream was found for this video")
 
             Resolved(info.name.orEmpty(), info.duration * 1000L, live, hls, video, audio)
         }
@@ -110,6 +114,8 @@ object YoutubeResolver {
         return when {
             msg.contains("Sign in", true) || name.contains("SignIn", true) || msg.contains("not a bot", true) ->
                 "YouTube is asking to confirm you are not a bot, so it blocked this request. Try again later or on another network."
+            msg.startsWith("No playable stream", true) ->
+                "YouTube did not give this app a playable stream for this video. Tap Retry. Some videos (made for kids, or protected by YouTube) cannot be read."
             name.contains("AgeRestricted", true) -> "This video is age-restricted. YouTube only shows it to signed-in accounts."
             name.contains("Private", true) -> "This video is private."
             name.contains("Geographic", true) -> "This video is not available in your country."

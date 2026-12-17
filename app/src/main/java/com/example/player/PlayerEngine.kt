@@ -96,11 +96,14 @@ class PlayerEngine(context: Context) {
         player.playWhenReady = true
     }
 
-    fun applyQuality(q: VideoQuality, codec: VideoCodec, subtitlesOn: Boolean) {
+    fun applyQuality(q: VideoQuality, codec: VideoCodec, subtitlesOn: Boolean) = applyMaxHeight(q.maxHeight, codec, subtitlesOn)
+
+    /** [maxHeight] = Int.MAX_VALUE means no limit: the video plays at its own (original) quality. */
+    fun applyMaxHeight(maxHeight: Int, codec: VideoCodec, subtitlesOn: Boolean) {
         trackSelector.setParameters(
             trackSelector.buildUponParameters()
                 .setPreferredVideoMimeType(codec.mime)
-                .setMaxVideoSize(q.maxHeight.let { if (it == Int.MAX_VALUE) it else it * 16 / 9 }, q.maxHeight)
+                .setMaxVideoSize(if (maxHeight == Int.MAX_VALUE) maxHeight else maxHeight * 16 / 9, maxHeight)
                 .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !subtitlesOn)
         )
     }

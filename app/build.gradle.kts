@@ -12,8 +12,8 @@ android {
     applicationId = "com.skplayer.org"
     minSdk = 24
     targetSdk = 36
-    versionCode = 15
-    versionName = "9.2"
+    versionCode = 16
+    versionName = "9.3"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

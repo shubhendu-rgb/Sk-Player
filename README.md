@@ -6,7 +6,7 @@
 
 **A fast, lightweight, glass-inspired Android video player crafted with Kotlin, Jetpack Compose & Media3.**
 
-[![Version](https://img.shields.io/badge/Version-9.2-73E0C0?style=for-the-badge)](https://github.com/shubhendu-rgb/Sk-Player/releases)
+[![Version](https://img.shields.io/badge/Version-9.3-73E0C0?style=for-the-badge)](https://github.com/shubhendu-rgb/Sk-Player/releases)
 [![Android](https://img.shields.io/badge/Android-7.0%2B%20(API%2024--36)-3DDC84?style=for-the-badge&logo=android&logoColor=white)](#tech-stack--requirements)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.2-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)](#tech-stack--requirements)
 [![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white)](#tech-stack--requirements)
@@ -208,7 +208,7 @@ If Play Protect interrupts installation, you can install Sk Player using either 
 | Component | Details |
 |---|---|
 | **Application ID** | `com.skplayer.org` |
-| **Version** | `9.2` (`versionCode = 15`) |
+| **Version** | `9.3` (`versionCode = 16`) |
 | **Android SDK** | Min SDK **24** (Android 7.0) · Target & Compile SDK **36** |
 | **Language & UI** | Kotlin `2.2.10` · Jetpack Compose (Material 3) · AGSL `RuntimeShader` (API 33+) |
 | **Playback** | AndroidX Media3 ExoPlayer `1.3.1` (Core, HLS, DASH, RTSP, UI, MediaSession) |

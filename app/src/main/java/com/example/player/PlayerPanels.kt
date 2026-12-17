@@ -1,6 +1,15 @@
 package com.example.player
 
 import androidx.compose.foundation.background
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import com.example.ui.common.combinedClickableCompat
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -393,9 +402,35 @@ fun FiltersPanel(s: PlayerSession, settings: Settings, d: DesignSpec, onClose: (
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun QualityPanel(s: PlayerSession, d: DesignSpec, onClose: () -> Unit) = PanelFrame("Quality & Codec", d, onClose) {
-    Section("Maximum quality", d) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            VideoQuality.entries.forEach { Chip(it.label, s.quality == it, d) { s.setQuality(it) } }
+    if (s.isLocalVideo) {
+        // a file on this phone has one picture quality: its own. Nothing is lowered, so the panel shows what the file really is.
+        val info = s.videoInfo
+        Section("Original quality", d) {
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(d.onPanel.copy(alpha = 0.08f)).padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                if (info == null) Text("Reading the video…", color = d.onPanel.copy(alpha = 0.7f), fontSize = 13.sp)
+                else {
+                    Text(info.label, color = d.accent, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                    Text("${info.width} × ${info.height}", color = d.onPanel, fontSize = 14.sp)
+                    Text(
+                        listOfNotNull(info.codec, info.fps?.let { "${Math.round(it)} fps" }, info.kbps.takeIf { it > 0 }?.let { if (it >= 1000) "${"%.1f".format(it / 1000f)} Mbps" else "$it kbps" }).joinToString(" · "),
+                        color = d.onPanel.copy(alpha = 0.8f), fontSize = 13.sp,
+                    )
+                }
+            }
+            Row(Modifier.padding(top = 8.dp)) { Chip("Original", true, d) { } }
+            Text(
+                "Videos from your phone always play at their own quality, so nothing is lowered. Lower qualities are for online streams.",
+                color = d.onPanel.copy(alpha = 0.7f), fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp),
+            )
+        }
+    } else {
+        Section("Maximum quality", d) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                VideoQuality.entries.forEach { Chip(it.label, s.quality == it, d) { s.setQuality(it) } }
+            }
         }
     }
     Section("Preferred codec", d) {
@@ -405,50 +440,93 @@ fun QualityPanel(s: PlayerSession, d: DesignSpec, onClose: () -> Unit) = PanelFr
     }
 }
 
+/** A rounded "chat bar": text on the left, a round button on the right. Used for the search bar and the API key bar. */
+@Composable
+private fun PillBar(
+    value: String, onChange: (String) -> Unit, placeholder: String, d: DesignSpec, imeAction: ImeAction, onIme: () -> Unit,
+    trailing: @Composable () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(d.onPanel.copy(alpha = 0.12f)).padding(start = 18.dp, end = 5.dp, top = 5.dp, bottom = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.weight(1f).padding(end = 8.dp), contentAlignment = Alignment.CenterStart) {
+            if (value.isEmpty()) Text(placeholder, color = d.onPanel.copy(alpha = 0.5f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            BasicTextField(
+                value = value, onValueChange = onChange, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                textStyle = TextStyle(color = d.onPanel, fontSize = 14.sp), cursorBrush = SolidColor(d.accent),
+                keyboardOptions = KeyboardOptions(imeAction = imeAction), keyboardActions = KeyboardActions(onSearch = { onIme() }, onDone = { onIme() }, onSend = { onIme() }),
+            )
+        }
+        trailing()
+    }
+}
+
+@Composable
+private fun RoundButton(d: DesignSpec, active: Boolean = true, onClick: () -> Unit, onLongClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
+    Box(
+        Modifier.size(40.dp).background(if (active) d.accent else d.onPanel.copy(alpha = 0.18f), CircleShape)
+            .combinedClickableCompat(onClick = onClick, onLongClick = onLongClick, shape = CircleShape),
+        contentAlignment = Alignment.Center,
+    ) { content() }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun OnlineSubtitlesSection(s: PlayerSession, settings: Settings, store: SettingsStore, d: DesignSpec) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val haptic = LocalHapticFeedback.current
     var query by remember(s.item?.id) { mutableStateOf(OnlineSubtitles.cleanTitle(s.item?.title.orEmpty())) }
     var lang by remember { mutableStateOf(settings.subtitleSearchLang) }
-    var editKey by remember { mutableStateOf(settings.subdlKey.isBlank()) }
-    var keyText by remember { mutableStateOf(settings.subdlKey) }
-    val colors = OutlinedTextFieldDefaults.colors(
-        focusedTextColor = d.onPanel, unfocusedTextColor = d.onPanel, cursorColor = d.accent,
-        focusedBorderColor = d.accent, unfocusedBorderColor = d.onPanel.copy(alpha = 0.4f),
-    )
+    var langOpen by remember { mutableStateOf(false) }       // the language list starts collapsed
+    var keyText by remember(settings.subdlKey) { mutableStateOf(settings.subdlKey) }
+    LaunchedEffect(Unit) { s.refreshSubQuota() }
+
+    fun toast(t: String) = android.widget.Toast.makeText(context, t, android.widget.Toast.LENGTH_SHORT).show()
+    val langLabel = OnlineSubtitles.languages.firstOrNull { it.code == lang }?.label
+
+    val search = {
+        if (lang.isBlank()) { langOpen = true; toast("Select a language first") }   // open the list and ask
+        else s.searchSubtitlesOnline(query, lang)
+    }
+    val webSearch = {
+        openUrl(context, "https://www.google.com/search?q=" + android.net.Uri.encode(listOfNotNull(query, langLabel, "subtitles srt").joinToString(" ")))
+    }
+    val saveKey = {
+        val k = keyText.trim()
+        store.update { it.copy(subdlKey = k) }
+        toast(if (k.isBlank()) "Key removed. The free key is used again." else "Key saved")
+    }
+
     Section("Find subtitles online", d) {
-        if (editKey) {
-            Text(
-                "One-time setup: make a free account on subdl.com, copy your API key and paste it here. Searching and downloading then work from the player.",
-                color = d.onPanel, fontSize = 13.sp, modifier = Modifier.padding(bottom = 6.dp),
-            )
-            OutlinedTextField(
-                value = keyText, onValueChange = { keyText = it.trim() }, singleLine = true, colors = colors, shape = MaterialTheme.shapes.medium,
-                textStyle = TextStyle(color = d.onPanel, fontSize = 14.sp), modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("SubDL API key", color = d.onPanel.copy(alpha = 0.5f)) },
-            )
-            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Chip("Get free key", false, d) { openUrl(context, OnlineSubtitles.KEY_PAGE) }
-                Chip("Save key", true, d) { store.update { it.copy(subdlKey = keyText.trim()) }; editKey = keyText.isBlank() }
+        Column(Modifier.fillMaxWidth().animateContentSize()) {
+            // the search bar: the video's name, with the search button at its end. Press and hold the button to search the web.
+            PillBar(query, { query = it }, "Movie or show name (add S01E02 for episodes)", d, ImeAction.Search, search) {
+                RoundButton(d, onClick = { search() }, onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); webSearch() }) {
+                    if (s.subSearching) CircularProgressIndicator(Modifier.size(20.dp), color = Color.Black, strokeWidth = 2.dp)
+                    else Icon(Icons.Rounded.Search, "Search (hold to search the web)", tint = Color.Black)
+                }
             }
-        } else {
-            val search = { s.searchSubtitlesOnline(query, lang) }
-            OutlinedTextField(
-                value = query, onValueChange = { query = it }, singleLine = true, colors = colors, shape = MaterialTheme.shapes.medium,
-                textStyle = TextStyle(color = d.onPanel, fontSize = 14.sp), modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("Movie or show name (add S01E02 for episodes)", color = d.onPanel.copy(alpha = 0.5f)) },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { search() }),
-            )
-            FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OnlineSubtitles.languages.forEach { l -> Chip(l.label, lang == l.code, d) { lang = l.code } }
+
+            // the language row: collapsed until it is tapped, or until a search is started without a language
+            Row(
+                Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(16.dp)).background(d.onPanel.copy(alpha = 0.08f))
+                    .clickable { langOpen = !langOpen }.padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Language", color = d.onPanel.copy(alpha = 0.7f), fontSize = 12.sp)
+                Text(
+                    langLabel ?: "Select a language", color = if (langLabel == null) d.accent else d.onPanel, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f).padding(start = 10.dp),
+                )
+                Icon(if (langOpen) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown, if (langOpen) "Collapse" else "Expand", tint = d.onPanel)
             }
-            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Chip(if (s.subSearching) "Searching…" else "Search", true, d) { search() }
-                Chip("Search on the web", false, d) { openUrl(context, "https://www.google.com/search?q=" + android.net.Uri.encode("$query subtitles srt")) }
-                Chip("Change key", false, d) { editKey = true }
+            if (langOpen) FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OnlineSubtitles.languages.forEach { l ->
+                    Chip(l.label, lang == l.code, d) { lang = l.code; langOpen = false; store.update { it.copy(subtitleSearchLang = l.code) } }
+                }
             }
+
             s.subStatus?.let { Text(it, color = d.onPanel.copy(alpha = 0.8f), fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)) }
             s.subResults.forEach { r ->
                 val busy = s.subDownloading == r.downloadUrl
@@ -463,6 +541,23 @@ private fun OnlineSubtitlesSection(s: PlayerSession, settings: Settings, store: 
                     )
                 }
             }
+
+            // the API key bar: looks like a chat box. It shows only the key the person added; the built-in key is never shown.
+            Text(
+                if (settings.subdlKey.isBlank()) "Add your own API key" else "Your API key", color = d.onPanel.copy(alpha = 0.7f),
+                fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp),
+            )
+            PillBar(keyText, { keyText = it.trim() }, "Paste your SubDL API key", d, ImeAction.Send, saveKey) {
+                RoundButton(d, active = keyText.trim() != settings.subdlKey.trim(), onClick = { saveKey() }) {
+                    Icon(Icons.AutoMirrored.Rounded.Send, "Save key", Modifier.size(20.dp), tint = if (keyText.trim() != settings.subdlKey.trim()) Color.Black else d.onPanel.copy(alpha = 0.6f))
+                }
+            }
+            Text(
+                if (settings.subdlKey.isBlank()) "No key needed: ${s.subFreeLeft} of ${OnlineSubtitles.FREE_PER_DAY} free searches left today. A key of your own has no limit."
+                else "Using your own key, no daily limit. Clear the box and tap send to use the free key again.",
+                color = d.onPanel.copy(alpha = 0.7f), fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp),
+            )
+            Row(Modifier.padding(top = 8.dp)) { Chip("Get free key", false, d) { openUrl(context, OnlineSubtitles.KEY_PAGE) } }
         }
     }
 }

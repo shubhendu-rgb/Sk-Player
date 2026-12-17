@@ -69,8 +69,8 @@ data class Settings(
     val subtitleBackground: Boolean = false,
     val subtitleColor: Int = -1, // white
     val subtitleOutline: Boolean = true,
-    val subdlKey: String = "",             // free SubDL API key for "find subtitles online"
-    val subtitleSearchLang: String = "EN",
+    val subdlKey: String = "",             // the person's own SubDL API key; blank = the built-in key (10 searches a day)
+    val subtitleSearchLang: String = "",   // blank = no language chosen yet: the player asks for one before the first search
     // audio effects
     val eqEnabled: Boolean = false,
     val eqPreset: Int = -1,

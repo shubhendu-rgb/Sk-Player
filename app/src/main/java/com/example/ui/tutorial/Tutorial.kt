@@ -42,6 +42,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VideoLibrary
@@ -144,6 +145,16 @@ private val Steps = listOf(
             Point(Icons.Rounded.Tune, "Top row", "Audio and subtitle tracks, the equalizer, the heart for favourites, and More."),
             Point(Icons.Rounded.PlayCircle, "Bottom row", "Lock the screen, speed, filters, the queue and auto play next, rotate, resize and picture in picture."),
             Point(Icons.Rounded.Search, "Preview while you scrub", "Drag the seek bar to see a small picture of that moment. Streams have no preview."),
+        ),
+    ),
+    Step(
+        Icons.Rounded.Subtitles, "Find subtitles",
+        "In the player: More, then Subtitles.",
+        listOf(
+            Point(Icons.Rounded.Search, "Search bar", "The video's name is already typed in. Tap the magnifier button at the end of the bar to search for subtitles."),
+            Point(Icons.Rounded.TouchApp, "Press and hold to search the web", "Press and hold the magnifier button to search the whole web for a subtitle file instead."),
+            Point(Icons.Rounded.Tune, "Choose a language first", "Tap the Language row to open the list. If you search before choosing one, the list opens by itself and a message reminds you."),
+            Point(Icons.Rounded.Lock, "Your own API key", "You get 10 free searches a day. For unlimited searches paste your own free SubDL key in the box at the bottom and tap send. Your key stays visible there so you can check or change it."),
         ),
     ),
     Step(
