@@ -148,7 +148,7 @@ fun GlassDialog(onDismiss: () -> Unit, content: @Composable () -> Unit) {
         ) {
             androidx.compose.material3.Surface(
                 Modifier.widthIn(max = 420.dp),
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+                shape = MaterialTheme.shapes.extraLarge, // follows the Corner radius setting (28 dp at the default 20)
                 color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = alpha),
                 tonalElevation = 0.dp,
                 border = androidx.compose.foundation.BorderStroke(

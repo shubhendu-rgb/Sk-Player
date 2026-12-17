@@ -8,8 +8,8 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [Playlist::class, PlaylistItem::class, HiddenVideo::class, Recent::class, Label::class, SavedStream::class, VideoEntity::class, PlayedVideo::class, FavoriteVideo::class],
-    version = 3,
+    entities = [Playlist::class, PlaylistItem::class, HiddenVideo::class, Recent::class, Label::class, SavedStream::class, VideoEntity::class, PlayedVideo::class, FavoriteVideo::class, SavedLink::class],
+    version = 4,
     exportSchema = false
 )
 abstract class AppDb : RoomDatabase() {
@@ -35,9 +35,19 @@ abstract class AppDb : RoomDatabase() {
             }
         }
 
+        /** Adds "saved_link" (channels and playlists saved in the Network section). Nothing existing is touched. */
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `saved_link` (`url` TEXT NOT NULL, `name` TEXT NOT NULL, `logo` TEXT NOT NULL, " +
+                        "`isList` INTEGER NOT NULL, `count` INTEGER NOT NULL, `addedAt` INTEGER NOT NULL, PRIMARY KEY(`url`))"
+                )
+            }
+        }
+
         fun create(context: Context): AppDb =
             Room.databaseBuilder(context.applicationContext, AppDb::class.java, "sk_player.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .addCallback(object : RoomDatabase.Callback() {
                     // The old built-in "TV" playlist is gone. Remove it (and its items) from phones that already have it.
                     override fun onOpen(db: SupportSQLiteDatabase) {

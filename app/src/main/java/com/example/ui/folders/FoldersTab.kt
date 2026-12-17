@@ -79,7 +79,28 @@ import com.example.core.db.PlaylistKind
 import com.example.core.db.PlaylistSummary
 import com.example.core.formatDuration
 import com.example.core.formatSize
-import com.example.core.section.SuggestedChannels
+import com.example.core.db.SavedLink
+import com.example.core.network.Channel
+import com.example.core.network.ChannelUrls
+import com.example.core.network.toPlayItem
+import com.example.core.section.PlaylistViewModel
+import com.example.ui.common.PlainField
+import com.example.ui.common.combinedClickableCompat
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.runtime.LaunchedEffect
 import com.example.core.settings.FolderVideoSort
 import com.example.core.settings.Settings
 import com.example.ui.common.ActionRow
@@ -362,72 +383,256 @@ private fun PlaylistDetail(p: PlaylistSummary, actions: VideoActions, back: () -
     }
 }
 
-// ---------------- network streams ----------------
+// ---------------- network: add a link, open IPTV playlists, saved channels ----------------
 
 @Composable
 private fun NetworkPage(actions: VideoActions) {
+    val open by actions.playlists.openList.collectAsStateWithLifecycle()
+    val o = open
+    // An open channel list stays open while a channel plays (it lives in the view model), so Back from the player returns to it.
+    if (o != null) ChannelBrowser(o, actions) else NetworkHome(actions)
+}
+
+@Composable
+private fun NetworkHome(actions: VideoActions) {
     val vm = actions.playlists
     val recent by vm.recentStreams.collectAsStateWithLifecycle()
+    val saved by vm.savedLinks.collectAsStateWithLifecycle()
     val lists by vm.playlists.collectAsStateWithLifecycle()
+    val loading by vm.linkLoading.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    var name by remember { mutableStateOf("") }
-    var url by remember { mutableStateOf("") }
+    var name by rememberSaveable { mutableStateOf("") }
+    var url by rememberSaveable { mutableStateOf("") }
     var addFor by remember { mutableStateOf<SuggestedStream?>(null) }
     var confirmClearStreams by remember { mutableStateOf(false) }
+    var menuFor by remember { mutableStateOf<SavedLink?>(null) }
+    var renameFor by remember { mutableStateOf<SavedLink?>(null) }
 
-    fun play(s: SuggestedStream) {
-        vm.rememberStream(s.name, s.url, s.logo)
-        val yt = com.example.core.youtube.YoutubeResolver.isYoutubeUrl(s.url)
-        val item = PlayItem("s${s.url}", s.name, s.url, isLive = !yt, logo = s.logo.ifEmpty { null })
-        actions.onPlay(item, listOf(item)) // YouTube videos (not live) resume by default
-    }
+    fun toast(t: String) = Toast.makeText(context, t, Toast.LENGTH_SHORT).show()
     fun valid(u: String) = u.startsWith("http://") || u.startsWith("https://") || u.startsWith("rtsp://")
+    fun playDirect(n: String, u: String, logo: String = "") {
+        vm.rememberStream(n, u, logo)
+        val yt = com.example.core.youtube.YoutubeResolver.isYoutubeUrl(u)
+        val item = PlayItem("s$u", n, u, isLive = !yt && ChannelUrls.isLive(u), logo = logo.ifEmpty { null })
+        actions.onPlay(item, listOf(item)) // YouTube videos and video files (not live) resume by default
+    }
+    /** Like VLC's "Open network stream": a playlist link shows its channels, any other link plays. */
+    fun open(n: String, u: String) {
+        val link = u.trim()
+        if (!valid(link)) { toast("Enter a valid http, https or rtsp link"); return }
+        vm.openLink(n, link) { r ->
+            when (r) {
+                is PlaylistViewModel.LinkOutcome.ShowingList -> Unit
+                is PlaylistViewModel.LinkOutcome.Play -> playDirect(r.name, r.url)
+                is PlaylistViewModel.LinkOutcome.Error -> toast(r.message)
+            }
+        }
+    }
+    val savedUrls = remember(saved) { saved.map { it.url }.toHashSet() }
+    val savedLists = remember(saved) { saved.filter { it.isList } }
+    val savedChannels = remember(saved) { saved.filter { !it.isList } }
 
     LazyColumn(state = com.example.ui.common.rememberTrackedListState(), contentPadding = PaddingValues(12.dp, 4.dp, 12.dp, com.example.ui.common.LocalBottomPad.current), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
-            Text("Add Stream", fontWeight = FontWeight.SemiBold)
-            Text("Paste a link that starts with http, https or rtsp. YouTube links work too.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            com.example.ui.common.PlainField(name, { name = it }, "Name (optional)", Modifier.padding(top = 8.dp))
-            com.example.ui.common.PlainField(url, { url = it }, "Stream URL", Modifier.padding(top = 8.dp))
+            Text("Open Network Link", fontWeight = FontWeight.SemiBold)
+            Text(
+                "Paste a stream link, or an IPTV playlist (.m3u / .m3u8 file, for example from GitHub) to see all its channels. YouTube links work too.",
+                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            PlainField(name, { name = it }, "Name (optional)", Modifier.padding(top = 8.dp))
+            PlainField(url, { url = it }, "Link (http, https or rtsp)", Modifier.padding(top = 8.dp))
             Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button({
-                    if (valid(url.trim())) play(SuggestedStream(name.ifBlank { url.trim() }, url.trim()))
-                    else Toast.makeText(context, "Enter a valid http, https or rtsp link", Toast.LENGTH_SHORT).show()
-                }) { Icon(Icons.Rounded.Wifi, null); Text("Play") }
+                Button({ open(name, url) }, enabled = !loading) { Icon(Icons.Rounded.Wifi, null); Text("Open") }
                 FilledTonalButton({
-                    if (valid(url.trim())) { addFor = SuggestedStream(name.ifBlank { url.trim() }, url.trim()) }
-                    else Toast.makeText(context, "Enter a valid http, https or rtsp link", Toast.LENGTH_SHORT).show()
-                }) { Icon(Icons.Rounded.PlaylistAdd, null); Text("Add to playlist") }
+                    val link = url.trim()
+                    if (!valid(link)) toast("Enter a valid http, https or rtsp link")
+                    else vm.saveLink(name, link) { _, msg -> toast(msg) }
+                }, enabled = !loading) { Icon(Icons.Rounded.BookmarkBorder, null); Text("Save") }
+            }
+            if (loading) {
+                LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 10.dp))
+                Text("Checking the link...", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+            }
+        }
+        if (savedLists.isNotEmpty()) {
+            item { Text("Saved Playlists", Modifier.padding(top = 12.dp), fontWeight = FontWeight.SemiBold) }
+            items(savedLists, key = { "l" + it.url }) { l ->
+                StreamRow(l.name, if (l.count > 0) "${l.count} channels" else l.url, l.logo, isList = true, onClick = { vm.showList(l.name, l.url) }) {
+                    IconButton({ menuFor = l }) { Icon(Icons.Rounded.MoreVert, "Options") }
+                }
+            }
+        }
+        if (savedChannels.isNotEmpty()) {
+            item { Text("Saved Channels", Modifier.padding(top = 12.dp), fontWeight = FontWeight.SemiBold) }
+            items(savedChannels, key = { "c" + it.url }) { c ->
+                StreamRow(c.name, c.url, c.logo, isList = false, onClick = { playDirect(c.name, c.url, c.logo) }) {
+                    IconButton({ menuFor = c }) { Icon(Icons.Rounded.MoreVert, "Options") }
+                }
             }
         }
         if (recent.isNotEmpty()) {
             item {
                 Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Recent Streams", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                    Text("Recent", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                     TextButton({ confirmClearStreams = true }) { Text("Clear") }
                 }
             }
-            items(recent, key = { "r" + it.url }) { s -> StreamRow(s.name, s.url, s.logo, { play(SuggestedStream(s.name, s.url, s.logo)) }, { addFor = SuggestedStream(s.name, s.url, s.logo) }) }
+            items(recent, key = { "r" + it.url }) { s ->
+                StreamRow(s.name, s.url, s.logo, isList = false, onClick = { open(s.name, s.url) }) {
+                    val isSaved = s.url in savedUrls
+                    IconButton({ if (isSaved) vm.removeLink(s.url) else vm.saveStream(s.name, s.url, s.logo) }) {
+                        Icon(if (isSaved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder, if (isSaved) "Remove from saved" else "Save", tint = if (isSaved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    IconButton({ addFor = SuggestedStream(s.name, s.url, s.logo) }) { Icon(Icons.Rounded.PlaylistAdd, "Add to playlist") }
+                }
+            }
         }
-        item { Text("Suggested Channels", Modifier.padding(top = 12.dp), fontWeight = FontWeight.SemiBold) }
-        items(SuggestedChannels, key = { "s" + it.url }) { s -> StreamRow(s.name, s.url, s.logo, { play(s) }, { addFor = s }) }
+        if (saved.isEmpty() && recent.isEmpty()) {
+            item {
+                Text(
+                    "Nothing here yet. Open a link above, then tap the bookmark on a playlist or channel to keep it in Saved for next time.",
+                    Modifier.padding(top = 16.dp), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
     addFor?.let { s -> AddToPlaylistDialog(lists, { vm.addStream(it, s) }, { n -> vm.create(n) { id -> vm.addStream(id, s) } }) { addFor = null } }
-    if (confirmClearStreams) ConfirmDialog("Clear Recent Streams", "Remove all recent streams from this list? Suggested channels and your playlists are not affected.", "Clear", { vm.clearRecentStreams() }, { confirmClearStreams = false })
+    if (confirmClearStreams) ConfirmDialog("Clear Recent", "Remove everything from the Recent list? Your saved playlists, saved channels and playlists are not affected.", "Clear", { vm.clearRecentStreams() }, { confirmClearStreams = false })
+    menuFor?.let { l ->
+        GlassSheet({ menuFor = null }) {
+            Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 24.dp)) {
+                Text(l.name, Modifier.padding(12.dp), maxLines = 1)
+                ActionRow(Icons.Rounded.Edit, "Rename") { menuFor = null; renameFor = l }
+                if (l.isList) ActionRow(Icons.Rounded.Refresh, "Update channels") { menuFor = null; vm.showList(l.name, l.url, refresh = true) }
+                ActionRow(Icons.Rounded.Delete, "Remove from Saved") { menuFor = null; vm.removeLink(l.url) }
+            }
+        }
+    }
+    renameFor?.let { l -> TextInputDialog("Rename", l.name, confirm = "Rename", onConfirm = { vm.renameLink(l.url, it) }, onDismiss = { renameFor = null }) }
 }
 
 @Composable
-private fun StreamRow(name: String, url: String, logo: String, onPlay: () -> Unit, onAdd: () -> Unit) {
-    Tile(Modifier.fillMaxWidth(), onClick = onPlay) {
+private fun StreamRow(name: String, sub: String, logo: String, isList: Boolean, onClick: () -> Unit, trailing: @Composable () -> Unit) {
+    Tile(Modifier.fillMaxWidth(), onClick = onClick) {
         Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(Modifier.size(48.dp).clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surface)) {
-                if (logo.isNotEmpty()) AsyncImage(logo, null, Modifier.fillMaxSize().padding(4.dp)) else Icon(Icons.Rounded.LiveTv, null, Modifier.align(Alignment.Center))
+                if (logo.isNotEmpty()) AsyncImage(logo, null, Modifier.fillMaxSize().padding(4.dp))
+                else Icon(if (isList) Icons.Rounded.PlaylistPlay else Icons.Rounded.LiveTv, null, Modifier.align(Alignment.Center))
             }
             Column(Modifier.weight(1f)) {
-                Text(name, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                Text(url, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(sub, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            IconButton(onAdd) { Icon(Icons.Rounded.PlaylistAdd, "Add to playlist") }
+            trailing()
+        }
+    }
+}
+
+/**
+ * All channels of an opened IPTV playlist, like VLC's playlist view: search, group chips, tap to play.
+ * The list that is on screen becomes the queue, so Next / Previous in the player switch channels.
+ */
+@Composable
+private fun ChannelBrowser(list: PlaylistViewModel.OpenList, actions: VideoActions) {
+    val vm = actions.playlists
+    val saved by vm.savedLinks.collectAsStateWithLifecycle()
+    val playlists by vm.playlists.collectAsStateWithLifecycle()
+    var query by rememberSaveable(list.url) { mutableStateOf("") }
+    var group by rememberSaveable(list.url) { mutableStateOf<String?>(null) }
+    var addFor by remember { mutableStateOf<Channel?>(null) }
+    val q = query.trim().lowercase()
+    val shown = remember(list.channels, group, q) {
+        list.channels.filter { (group == null || it.group == group) && (q.isEmpty() || it.key.contains(q)) }
+    }
+    val savedUrls = remember(saved) { saved.filter { !it.isList }.map { it.url }.toHashSet() }
+    val listSaved = remember(saved, list.url) { saved.any { it.isList && it.url == list.url } }
+    val state = rememberLazyListState()
+    LaunchedEffect(q, group) { state.scrollToItem(0) }
+
+    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton({ vm.closeList() }) { Icon(Icons.Rounded.ArrowBack, "Back to Network") }
+            Column(Modifier.weight(1f)) {
+                Text(list.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    when {
+                        list.channels.isEmpty() -> if (list.loading) "Loading channels..." else ""
+                        shown.size == list.channels.size -> "${list.channels.size} channels"
+                        else -> "${shown.size} of ${list.channels.size} channels"
+                    },
+                    fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            IconButton({ vm.toggleSavedList(list, listSaved) }) {
+                Icon(if (listSaved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder, if (listSaved) "Remove playlist from saved" else "Save playlist", tint = if (listSaved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+            }
+            IconButton({ vm.showList(list.name, list.url, refresh = true) }) { Icon(Icons.Rounded.Refresh, "Update channels") }
+        }
+        if (list.loading && list.channels.isNotEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (list.channels.isNotEmpty()) {
+            PlainField(query, { query = it }, "Search channels", Modifier.padding(top = 4.dp))
+            if (list.groups.size > 1) LazyRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item(key = "g_all") { GroupChip("All", group == null) { group = null } }
+                items(list.groups, key = { "g:" + it.first }) { (g, n) -> GroupChip("$g  $n", group == g) { group = if (group == g) null else g } }
+            }
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when {
+                list.error != null && list.channels.isEmpty() ->
+                    EmptyState(Icons.Rounded.Wifi, "Could not open this list", list.error, "Try again") { vm.showList(list.name, list.url, refresh = true) }
+                list.channels.isEmpty() && list.loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+                shown.isEmpty() -> EmptyState(Icons.Rounded.LiveTv, "No channels found", "Nothing matches your search.")
+                else -> LazyColumn(
+                    state = state, modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(top = 8.dp, bottom = com.example.ui.common.LocalBottomPad.current),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    items(shown, key = { it.index }, contentType = { "channel" }) { ch ->
+                        val isSaved = ch.url in savedUrls
+                        ChannelRow(ch, isSaved, onPlay = { actions.onPlay(ch.toPlayItem(), shown.map { it.toPlayItem() }) },
+                            onMenu = { addFor = ch }, onSave = { vm.toggleSavedChannel(ch, isSaved) })
+                    }
+                }
+            }
+        }
+    }
+    addFor?.let { c ->
+        val s = SuggestedStream(c.name, c.url, c.logo)
+        AddToPlaylistDialog(playlists, { vm.addStream(it, s) }, { n -> vm.create(n) { id -> vm.addStream(id, s) } }) { addFor = null }
+    }
+}
+
+@Composable
+private fun GroupChip(text: String, selected: Boolean, onClick: () -> Unit) {
+    Text(
+        text, fontSize = 13.sp, maxLines = 1,
+        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.clip(MaterialTheme.shapes.small)
+            .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
+            .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 7.dp),
+    )
+}
+
+/** One channel. Tap plays, long press offers "add to playlist", the bookmark saves it in the Network section. */
+@Composable
+private fun ChannelRow(ch: Channel, saved: Boolean, onPlay: () -> Unit, onMenu: () -> Unit, onSave: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().combinedClickableCompat(onPlay, onMenu, MaterialTheme.shapes.medium).padding(horizontal = 6.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(Modifier.size(46.dp).clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceVariant)) {
+            if (ch.logo.isNotEmpty()) AsyncImage(ch.logo, null, Modifier.fillMaxSize().padding(4.dp))
+            else Icon(Icons.Rounded.LiveTv, null, Modifier.align(Alignment.Center), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Column(Modifier.weight(1f)) {
+            Text(ch.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 15.sp)
+            if (ch.group.isNotEmpty()) Text(ch.group, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Box(Modifier.size(40.dp).clickable(onClick = onSave), contentAlignment = Alignment.Center) {
+            Icon(
+                if (saved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder, if (saved) "Remove from saved" else "Save channel",
+                tint = if (saved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

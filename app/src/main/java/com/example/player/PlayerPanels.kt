@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.runtime.DisposableEffect
@@ -31,6 +32,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -104,18 +106,18 @@ private fun SliderRow(label: String, valueText: String, value: Float, range: Clo
     }
 }
 
-/** Repeat: off / this video / the whole list. Shown in the queue and in the three dot menu. */
+/** Repeat: off / this video / shuffle. Shown in the queue and in the three dot menu. (Auto play next is its own switch.) */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RepeatRow(s: PlayerSession, settings: Settings, d: DesignSpec) {
-    Section("Repeat", d) {
+    Section("Repeat & shuffle", d) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Chip("Off", settings.repeatMode == RepeatMode.OFF, d) { s.setRepeat(RepeatMode.OFF) }
             Chip("Repeat this video", settings.repeatMode == RepeatMode.ONE, d) { s.setRepeat(RepeatMode.ONE) }
-            Chip("Repeat all", settings.repeatMode == RepeatMode.ALL, d) { s.setRepeat(RepeatMode.ALL) }
+            Chip("Shuffle", settings.repeatMode == RepeatMode.SHUFFLE, d) { s.setRepeat(RepeatMode.SHUFFLE) }
         }
-        if (settings.repeatMode == RepeatMode.ALL) Text(
-            "Plays through the list and starts again from the first video.",
+        if (settings.repeatMode == RepeatMode.SHUFFLE) Text(
+            "Plays the videos in random order, each one once before any repeats. Next and Previous follow the shuffle too.",
             color = d.onPanel.copy(alpha = 0.7f), fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp),
         )
     }
@@ -197,14 +199,18 @@ fun QueuePanel(s: PlayerSession, settings: Settings, d: DesignSpec, onClose: () 
         itemsIndexed(s.queue, key = { _, it -> it.id }) { i, it ->
             val current = i == s.queueIndex
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
                     .background(if (current) d.accent.copy(alpha = 0.22f) else Color.Transparent)
                     .clickable { if (!current) s.onPlayAtCallback?.invoke(i); onClose() }
                     .padding(6.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Box(Modifier.width(132.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)).background(d.onPanel.copy(alpha = 0.10f))) {
-                    com.example.ui.common.Thumb(it.uri, Modifier.fillMaxSize())
+                Box(Modifier.width(132.dp).aspectRatio(16f / 9f).clip(MaterialTheme.shapes.small).background(d.onPanel.copy(alpha = 0.10f))) {
+                    // a channel has no video picture: its logo (or a TV icon) is shown instead
+                    if (it.isLive) {
+                        if (!it.logo.isNullOrEmpty()) coil.compose.AsyncImage(it.logo, null, Modifier.fillMaxSize().padding(10.dp))
+                        else Icon(androidx.compose.material.icons.Icons.Rounded.LiveTv, null, Modifier.align(Alignment.Center).size(32.dp), tint = d.onPanel.copy(alpha = 0.7f))
+                    } else com.example.ui.common.Thumb(it.uri, Modifier.fillMaxSize())
                     if (it.durationMs > 0) com.example.ui.local.Badge(com.example.core.formatDuration(it.durationMs), Modifier.align(Alignment.BottomEnd))
                     if (current) Icon(Icons.Rounded.PlayArrow, "Playing", Modifier.align(Alignment.Center).size(28.dp), tint = Color.White)
                 }
@@ -418,7 +424,7 @@ private fun OnlineSubtitlesSection(s: PlayerSession, settings: Settings, store: 
                 color = d.onPanel, fontSize = 13.sp, modifier = Modifier.padding(bottom = 6.dp),
             )
             OutlinedTextField(
-                value = keyText, onValueChange = { keyText = it.trim() }, singleLine = true, colors = colors,
+                value = keyText, onValueChange = { keyText = it.trim() }, singleLine = true, colors = colors, shape = MaterialTheme.shapes.medium,
                 textStyle = TextStyle(color = d.onPanel, fontSize = 14.sp), modifier = Modifier.fillMaxWidth(),
                 placeholder = { Text("SubDL API key", color = d.onPanel.copy(alpha = 0.5f)) },
             )
@@ -429,7 +435,7 @@ private fun OnlineSubtitlesSection(s: PlayerSession, settings: Settings, store: 
         } else {
             val search = { s.searchSubtitlesOnline(query, lang) }
             OutlinedTextField(
-                value = query, onValueChange = { query = it }, singleLine = true, colors = colors,
+                value = query, onValueChange = { query = it }, singleLine = true, colors = colors, shape = MaterialTheme.shapes.medium,
                 textStyle = TextStyle(color = d.onPanel, fontSize = 14.sp), modifier = Modifier.fillMaxWidth(),
                 placeholder = { Text("Movie or show name (add S01E02 for episodes)", color = d.onPanel.copy(alpha = 0.5f)) },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -447,7 +453,7 @@ private fun OnlineSubtitlesSection(s: PlayerSession, settings: Settings, store: 
             s.subResults.forEach { r ->
                 val busy = s.subDownloading == r.downloadUrl
                 Column(
-                    Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(12.dp)).background(d.onPanel.copy(alpha = 0.08f))
+                    Modifier.fillMaxWidth().padding(top = 6.dp).clip(MaterialTheme.shapes.small).background(d.onPanel.copy(alpha = 0.08f))
                         .clickable { s.downloadOnlineSubtitle(r, lang) }.padding(horizontal = 12.dp, vertical = 8.dp)
                 ) {
                     Text(r.title, color = d.onPanel, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)

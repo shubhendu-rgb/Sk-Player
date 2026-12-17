@@ -140,13 +140,14 @@ fun PlayerScreen(
 
     SideEffect {
         session.onEndedCallback = onEnded
-        session.onPreviousCallback = onPrevious
-        session.onNextCallback = onNext
-        session.hasPrevious = hasPrevious
-        session.hasNext = hasNext
         session.queue = queue
         session.queueIndex = queueIndex
         session.onPlayAtCallback = onPlayAt
+        // With shuffle on, Next picks a random video and Previous returns to the one played before
+        session.onPreviousCallback = { if (!session.shufflePrevious()) onPrevious() }
+        session.onNextCallback = { if (!session.shuffleNext()) onNext() }
+        session.hasPrevious = hasPrevious || session.canShufflePrevious
+        session.hasNext = hasNext || session.shuffleOn
         session.isFavorite = isFavorite
         session.onToggleFavoriteCallback = onToggleFavorite
     }

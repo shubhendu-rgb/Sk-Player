@@ -118,3 +118,18 @@ data class PlayedVideo(@PrimaryKey val uri: String, val at: Long = System.curren
 /** A video the user marked with the heart. */
 @Entity(tableName = "favorite")
 data class FavoriteVideo(@PrimaryKey val uri: String, val addedAt: Long = System.currentTimeMillis())
+
+/**
+ * Something the person saved in the Network section: one channel/stream, or a whole IPTV playlist link.
+ * A playlist link ([isList]) opens the channel list; a channel plays right away.
+ */
+@Immutable
+@Entity(tableName = "saved_link")
+data class SavedLink(
+    @PrimaryKey val url: String,
+    val name: String,
+    val logo: String = "",
+    val isList: Boolean = false,
+    val count: Int = 0,          // channels in the playlist when it was last loaded
+    val addedAt: Long = System.currentTimeMillis(),
+)

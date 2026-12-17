@@ -213,7 +213,7 @@ fun VideoGrid(
 }
 
 /**
- * One video in the list or grid. Kept light on purpose: no clip on the outer container (only the thumbnail is rounded),
+ * One video in the list or grid. Kept light on purpose: one rounded clip so the press highlight follows the corner radius,
  * and the selection tint is drawn only while an item is selected. This is what keeps scrolling smooth on slow phones.
  */
 @Composable
@@ -221,7 +221,7 @@ private fun VideoItem(v: Video, columns: Int, selected: Boolean, selecting: Bool
     val shape = MaterialTheme.shapes.small
     val tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
     val surface = MaterialTheme.colorScheme.surfaceVariant
-    val base = Modifier.combinedClickableCompat(onClick, onLongClick)
+    val base = Modifier.combinedClickableCompat(onClick, onLongClick, MaterialTheme.shapes.medium) // rounded press highlight, follows Corner radius
     // Resume position lives in its own state map: only this row redraws when this video's position changes, the list is untouched.
     val progressStore = LocalContext.current.graph.repository.progress
     val isNew = com.example.ui.common.LocalNewInfo.current.isNew(v)

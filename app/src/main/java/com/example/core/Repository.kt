@@ -9,6 +9,7 @@ import com.example.core.db.Playlist
 import com.example.core.db.PlaylistItem
 import com.example.core.db.PlaylistKind
 import com.example.core.db.Recent
+import com.example.core.db.SavedLink
 import com.example.core.db.SavedStream
 import com.example.core.media.FileOps
 import com.example.core.media.SeriesDetector
@@ -190,4 +191,11 @@ class Repository(private val context: Context, val db: AppDb, val settings: Sett
     val streams: Flow<List<SavedStream>> = dao.streams()
     suspend fun rememberStream(s: SavedStream) = dao.putStream(s)
     suspend fun clearStreams() = dao.clearStreams()
+
+    // ---- saved channels and playlists ----
+    val links: Flow<List<SavedLink>> = dao.links()
+    suspend fun saveLink(l: SavedLink) = dao.putLink(l)
+    suspend fun removeLink(url: String) = dao.deleteLink(url)
+    suspend fun renameLink(url: String, name: String) = dao.renameLink(url, name)
+    suspend fun setLinkCount(url: String, count: Int) = dao.setLinkCount(url, count)
 }

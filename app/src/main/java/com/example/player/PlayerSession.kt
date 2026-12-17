@@ -37,8 +37,8 @@ import kotlinx.coroutines.withContext
 
 enum class Panel { NONE, MORE, SPEED, EFFECTS, TRACKS, SUBTITLES, FILTERS, QUALITY, QUEUE, SLEEP }
 
-/** Repeat modes, saved in the settings as 0, 1, 2. */
-object RepeatMode { const val OFF = 0; const val ONE = 1; const val ALL = 2 }
+/** Repeat modes, saved in the settings as 0, 1, 2. (2 used to be "repeat all"; it is now shuffle.) */
+object RepeatMode { const val OFF = 0; const val ONE = 1; const val SHUFFLE = 2 }
 
 class TrackOption(val type: Int, val groupIndex: Int, val trackIndex: Int, val label: String, val detail: String, val selected: Boolean)
 
@@ -156,7 +156,7 @@ class PlayerSession(
                 ended = true
                 when {
                     sleepAtEnd -> { cancelSleep(); controlsVisible = true; showHud("Sleep timer: video finished") }
-                    settings.current.repeatMode == RepeatMode.ALL -> repeatAll()
+                    shuffleNext() -> Unit   // shuffle on: a random video from the list plays next
                     else -> {
                         val moved = onEndedCallback?.invoke() ?: false
                         if (!moved) { controlsVisible = true }
@@ -449,7 +449,8 @@ class PlayerSession(
     fun setRepeat(mode: Int) {
         settings.update { it.copy(repeatMode = mode) }
         applyRepeat()
-        showHud(when (mode) { RepeatMode.ONE -> "Repeat: this video"; RepeatMode.ALL -> "Repeat: whole list"; else -> "Repeat: off" })
+        if (mode == RepeatMode.SHUFFLE) { shufflePlayed.clear(); shuffleBack.clear() }
+        showHud(when (mode) { RepeatMode.ONE -> "Repeat: this video"; RepeatMode.SHUFFLE -> "Shuffle: on"; else -> "Repeat / shuffle: off" })
     }
 
     /** "Repeat this video" is done by the player itself (no gap). The sleep timer's "end of video" must be able to stop it. */
@@ -457,13 +458,39 @@ class PlayerSession(
         player.repeatMode = if (!sleepAtEnd && settings.current.repeatMode == RepeatMode.ONE) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
     }
 
-    /** Repeat whole list: carry on through the list and start again from the first video after the last one. */
-    private fun repeatAll() {
-        when {
-            hasNext -> onNextCallback?.invoke()
-            queue.size > 1 -> onPlayAtCallback?.invoke(0)
-            else -> { player.seekTo(0); player.play(); ended = false }
+    // ---- shuffle ----
+    private val shufflePlayed = HashSet<String>()   // videos already played in this shuffle round
+    private val shuffleBack = ArrayList<Int>()      // where Previous goes back to while shuffling
+
+    val shuffleOn: Boolean get() = settings.current.repeatMode == RepeatMode.SHUFFLE && queue.size > 1
+    val canShufflePrevious: Boolean get() = shuffleOn && shuffleBack.isNotEmpty()
+
+    /**
+     * Random next video. Every video in the list is played once before any comes round again, and the video that just
+     * played is never picked twice in a row. Returns false when shuffle is off or there is nothing to choose from.
+     */
+    fun shuffleNext(): Boolean {
+        if (!shuffleOn) return false
+        val cur = queueIndex
+        item?.id?.let { shufflePlayed.add(it) }
+        var pool = queue.indices.filter { it != cur && queue[it].id !in shufflePlayed }
+        if (pool.isEmpty()) {                       // round finished: start a new one
+            shufflePlayed.clear(); item?.id?.let { shufflePlayed.add(it) }
+            pool = queue.indices.filter { it != cur }
         }
+        val pick = pool.random()
+        if (cur >= 0) { shuffleBack.add(cur); if (shuffleBack.size > 50) shuffleBack.removeAt(0) }
+        onPlayAtCallback?.invoke(pick)
+        return true
+    }
+
+    /** Previous while shuffling goes back to the video that played before, not to the one above it in the list. */
+    fun shufflePrevious(): Boolean {
+        if (!canShufflePrevious) return false
+        val back = shuffleBack.removeAt(shuffleBack.lastIndex)
+        if (back !in queue.indices) return false
+        onPlayAtCallback?.invoke(back)
+        return true
     }
 
     // ---- sleep timer ----

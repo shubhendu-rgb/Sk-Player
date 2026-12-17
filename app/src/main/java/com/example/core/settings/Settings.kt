@@ -61,7 +61,7 @@ data class Settings(
     val resizeMode: Int = 0,
     val autoRotate: Boolean = true,
     val autoPlayNext: Boolean = true,
-    val repeatMode: Int = 0,                // 0 off, 1 repeat this video, 2 repeat the whole list
+    val repeatMode: Int = 0,                // 0 off, 1 repeat this video, 2 shuffle
     val holdToSpeed: Boolean = true,
     val holdSpeed: Float = 2f,
     // subtitles

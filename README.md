@@ -6,7 +6,7 @@
 
 **A fast, lightweight, glass-inspired Android video player crafted with Kotlin, Jetpack Compose & Media3.**
 
-[![Version](https://img.shields.io/badge/Version-9.1-73E0C0?style=for-the-badge)](https://github.com/shubhendu-rgb/Sk-Player/releases)
+[![Version](https://img.shields.io/badge/Version-9.2-73E0C0?style=for-the-badge)](https://github.com/shubhendu-rgb/Sk-Player/releases)
 [![Android](https://img.shields.io/badge/Android-7.0%2B%20(API%2024--36)-3DDC84?style=for-the-badge&logo=android&logoColor=white)](#tech-stack--requirements)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.2-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)](#tech-stack--requirements)
 [![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white)](#tech-stack--requirements)
@@ -111,7 +111,10 @@ Sk Player is designed around clean **floating frosted glass** surfaces and deep 
   - **Rename** · **Hide** · **Share** · **View Details** *(name, path, duration, size, format)* · **Delete** *(with optional vibration & synthesized trash sound)*
 - **Folders & Favourites** — Groups videos by folder with counts and total sizes, supports custom **Rearrange** ordering, per-folder sorting (*Date*, *Title*, *Size*), and pins a dedicated **Favourites** folder at the top (populated from the heart button inside the player).
 - **Playlists & Auto Web Series Detection** — Create, manage, and reorder custom playlists, or run one-tap **Series Detection** to automatically recognize episodic filenames (`S01E02`, `1x02`, `Episode 3`, etc.) and build sorted Web Series playlists.
-- **Network Streams, Suggested Channels & YouTube Links** — Play **HTTP/HTTPS**, **HLS (`.m3u8`)**, **DASH (`.mpd`)**, and **RTSP** links from **Folders → Network** or the top bar Wi-Fi button, save stream history, add suggested live TV channels to playlists, and stream personal **YouTube links** (`youtube.com`, `youtu.be`, `m.youtube.com`, Shorts, and live streams) via NewPipe Extractor (`v0.27.1`). See [`YOUTUBE_README.md`](YOUTUBE_README.md) for details.
+- **IPTV Playlists & Network Streams** — Open **HTTP/HTTPS**, **HLS (`.m3u8`)**, **DASH (`.mpd`)**, **RTSP**, personal **YouTube links** *(via NewPipe Extractor `v0.27.1` — see [`YOUTUBE_README.md`](YOUTUBE_README.md))*, or full **IPTV channel playlists** (`.m3u` / `.m3u8` / `.txt`, including `github.com/.../blob/...` links which auto-resolve to raw URLs) from **Folders → Network** or the top bar Wi-Fi button:
+  - **IPTV Channel Browser**: Streams playlists line by line (up to 200,000 channels / 60 MB), parsing `#EXTINF` channel names, `tvg-logo` artwork, and `group-title` / `#EXTGRP` categories with instant live search, horizontal group filter chips with counts, channel logos, and long-press **Add to playlist**.
+  - **Saved Playlists, Saved Channels & Offline Cache**: Bookmark individual channels or entire IPTV playlists to **Folders → Network** *(with rename, channel counts, and manual **Update channels** refresh)*. Loaded playlists are cached locally so saved lists open instantly and work offline, refreshing automatically after 6 hours.
+  - **Channel Queue & Smart Live/VOD Detection**: Tapping a channel loads the visible/filtered channel list into the player queue *(complete with channel logos)* so Next, Previous, and Shuffle switch channels seamlessly; direct video/audio file URLs are treated as seekable/resumable VOD rather than live TV.
 - **Tab Swipe Navigation** — Swipe left or right between main tabs (toggleable in Settings).
 
 ---
@@ -134,7 +137,7 @@ Built on **AndroidX Media3 (ExoPlayer)** with frosted glass side panels (landsca
 | **Screen Lock button** | Lock all gestures except tap-to-unlock |
 
 ### Playback, Visual & Audio Features
-- **Queue, Repeat & Auto Play Next** — Browse the active folder/playlist queue with video thumbnails and durations, tap any item to jump, toggle **Auto play next**, or choose **Repeat** (*Off*, *Repeat this video*, or *Repeat all*).
+- **Queue, Repeat & Shuffle** — Browse the active folder/playlist/channel queue with video thumbnails (or live channel logos) and durations, tap any item to jump, toggle **Auto play next**, or choose **Repeat & shuffle** (*Off*, *Repeat this video*, or *Shuffle* — plays every item in random order without repeats, and Next/Previous follow the shuffle).
 - **Sleep Timer** — Pause playback automatically after **5–90 minutes** (with `+5 min` quick extend) or at **End of video**, powered by a single sleeping coroutine with zero battery drain while waiting.
 - **Playback Speed & In-Player Settings Menu** — Continuous speed slider (`0.25x` to `2.0x`) plus quick presets, and an expanded **More** menu inside the player for quick access to all panels plus **Rotate to fit video**, **Hold to speed up**, **Status bar in player**, **Player design**, **Seek bar design**, **Controls shade**, and **Button opacity**.
 - **Auto Enhance & 15 GPU Colour Filters** — Stack 4-level **Auto Enhance** (*Off*, *Low*, *Medium*, *High* — contrast, saturation, lift, plus AGSL `RuntimeShader` sharpening on Android 13+) with 15 colour filters: *Original*, *Deep Contrast*, *Ultra Bright*, *Cinema*, *Sunset*, *Golden Glow*, *Vivid*, *Crystal*, *Warm Sunset*, *Cyberpunk*, *Vintage Noir*, *Cool Mist*, *Muted Forest*, *Glitch RGB*, and *Glitch Wave*.
@@ -151,7 +154,7 @@ Built on **AndroidX Media3 (ExoPlayer)** with frosted glass side panels (landsca
 - **App Lock & Biometric Unlock** — Secure the app with a lock code and mandatory recovery secret key (stored only as **salted SHA-256 hashes**, never plaintext) plus optional **Fingerprint / Biometric** authentication. Automatically re-locks when leaving the app (unless continuing in PiP).
 - **WhatsApp & WhatsApp Business Status Saver** — Dedicated **Statuses** tab with *All Updates*, *Photos*, and *Videos* filters, built-in full-screen photo viewer & video playback, SAF custom folder picker, automatic refresh on returning from WhatsApp, plus **Save**, **Rename**, and **Delete** actions.
 - **Interactive 12-Step First-Run Tour** — Swipeable glass onboarding walkthrough covering library, gestures, customization, privacy, battery tips, and permissions (replayable anytime via *Settings → About → Show the tutorial again*).
-- **JSON Data Backup & Restore** — Export and import settings, playlists, watch history, and saved streams as a single JSON file *(lock codes, secret keys, and your SubDL API key are never exported)*.
+- **JSON Data Backup & Restore** — Export and import settings, playlists, watch history, saved streams, and saved IPTV playlists/channels as a single JSON file *(lock codes, secret keys, and your SubDL API key are never exported)*.
 - **In-App GitHub Update Checker** — Checks GitHub Releases (`shubhendu-rgb/Sk-Player`) for updates and displays clean release notes with a direct download link.
 
 ---
@@ -205,7 +208,7 @@ If Play Protect interrupts installation, you can install Sk Player using either 
 | Component | Details |
 |---|---|
 | **Application ID** | `com.skplayer.org` |
-| **Version** | `9.1` (`versionCode = 14`) |
+| **Version** | `9.2` (`versionCode = 15`) |
 | **Android SDK** | Min SDK **24** (Android 7.0) · Target & Compile SDK **36** |
 | **Language & UI** | Kotlin `2.2.10` · Jetpack Compose (Material 3) · AGSL `RuntimeShader` (API 33+) |
 | **Playback** | AndroidX Media3 ExoPlayer `1.3.1` (Core, HLS, DASH, RTSP, UI, MediaSession) |
@@ -225,10 +228,11 @@ app/src/main/java/com/example/
 ├── AppGraph.kt              # Lazy dependency graph, SkApplication (Coil ImageLoader), VmFactory
 ├── AppCleanupService.kt     # Session cleanup hook
 ├── core/
-│   ├── db/                  # Room database (playlists, items, hidden videos, recents, favourites, streams, video index)
+│   ├── db/                  # Room database (playlists, items, hidden videos, recents, favourites, streams, saved links, video index)
 │   ├── media/               # VideoScanner, StatusScanner, FileOps, Thumbs, ThumbStore, AudioExtractor, SeriesDetector
+│   ├── network/             # M3uParser, ChannelLoader (6h offline IPTV cache), ChannelPlay
 │   ├── playback/            # PlaybackViewModel (queue, next/previous, smart >5 min resume)
-│   ├── section/             # Scoped ViewModels (Library, Status, Playlist, Hidden) & SuggestedChannels
+│   ├── section/             # Scoped ViewModels (Library, Status, Playlist, Hidden)
 │   ├── settings/            # Immutable Settings snapshot & debounced SettingsStore
 │   ├── youtube/             # NewPipe Extractor resolver & OkHttp downloader
 │   ├── Background.kt        # Scroll-aware single-lane background work gate

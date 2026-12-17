@@ -100,6 +100,7 @@ fun TextInputDialog(title: String, initial: String = "", hint: String = "", conf
         text = {
             TextField(
                 value = text, onValueChange = { text = it }, singleLine = true, placeholder = { Text(hint) },
+                shape = MaterialTheme.shapes.medium,
                 colors = TextFieldDefaults.colors(focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, disabledIndicatorColor = Color.Transparent),
                 modifier = Modifier.fillMaxWidth()
             )
@@ -127,7 +128,7 @@ fun InfoDialog(title: String, lines: List<Pair<String, String>>, onDismiss: () -
 /** One row inside a menu or sheet. */
 @Composable
 fun ActionRow(icon: ImageVector, label: String, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
         Text(label, Modifier.padding(start = 16.dp))
     }
@@ -137,6 +138,7 @@ fun ActionRow(icon: ImageVector, label: String, onClick: () -> Unit) {
 fun PlainField(value: String, onChange: (String) -> Unit, hint: String, modifier: Modifier = Modifier) {
     TextField(
         value = value, onValueChange = onChange, singleLine = true, placeholder = { Text(hint) },
+        shape = MaterialTheme.shapes.medium, // all four corners follow the Corner radius setting
         colors = TextFieldDefaults.colors(focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, disabledIndicatorColor = Color.Transparent),
         modifier = modifier.fillMaxWidth()
     )

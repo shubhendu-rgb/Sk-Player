@@ -78,7 +78,7 @@ fun HistoryScreen(lib: LibraryViewModel, settings: Settings, onPlay: (Recent) ->
                 val whenText = remember(r.playedAt) { DateUtils.getRelativeTimeSpanString(r.playedAt, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString() }
                 val resumable = r.progressMs > 0 && r.durationMs > Repository.MIN_RESUME_DURATION_MS
                 Row(
-                    Modifier.fillMaxWidth().combinedClickableCompat({ onPlay(r) }, null).padding(6.dp),
+                    Modifier.fillMaxWidth().combinedClickableCompat({ onPlay(r) }, null, MaterialTheme.shapes.medium).padding(6.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Box(Modifier.width(128.dp).aspectRatio(16f / 9f).clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceVariant)) {

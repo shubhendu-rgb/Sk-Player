@@ -31,6 +31,7 @@ private fun PinField(value: String, onChange: (String) -> Unit, hint: String) {
     TextField(
         value = value, onValueChange = { if (it.length <= 8 && it.all(Char::isDigit)) onChange(it) }, singleLine = true,
         placeholder = { Text(hint) }, visualTransformation = PasswordVisualTransformation(),
+        shape = MaterialTheme.shapes.medium,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
         colors = TextFieldDefaults.colors(focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent),
     )

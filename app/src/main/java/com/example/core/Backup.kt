@@ -5,6 +5,7 @@ import android.net.Uri
 import com.example.core.db.Playlist
 import com.example.core.db.PlaylistItem
 import com.example.core.db.Recent
+import com.example.core.db.SavedLink
 import com.example.core.db.SavedStream
 import com.example.core.settings.Settings
 import com.google.gson.Gson
@@ -23,13 +24,14 @@ class Backup(private val context: Context, private val repo: Repository) {
         val items: List<PlaylistItem>,
         val recents: List<Recent>,
         val streams: List<SavedStream>,
+        val links: List<SavedLink>? = null,   // older backups do not have it
     )
 
     suspend fun export(target: Uri): Boolean = withContext(Dispatchers.IO) {
         runCatching {
             repo.settings.flush()
             val safe = repo.settings.current.copy(lockHash = "", lockSalt = "", secretHash = "", secretSalt = "", wrongAttempts = 0, fingerprint = false, subdlKey = "")
-            val bundle = Bundle(1, safe, dao.allPlaylists(), dao.allItems(), dao.allRecents(), dao.allStreams())
+            val bundle = Bundle(1, safe, dao.allPlaylists(), dao.allItems(), dao.allRecents(), dao.allStreams(), dao.allLinks())
             context.contentResolver.openOutputStream(target, "wt")!!.bufferedWriter().use { it.write(gson.toJson(bundle)) }
             true
         }.getOrDefault(false)
@@ -56,6 +58,7 @@ class Backup(private val context: Context, private val repo: Repository) {
             dao.putRecents(b.recents)
             repo.reloadProgress()
             dao.putStreams(b.streams)
+            b.links?.let { dao.putLinks(it) }
             true
         }.getOrDefault(false)
     }

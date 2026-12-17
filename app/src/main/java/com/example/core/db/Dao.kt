@@ -128,6 +128,16 @@ abstract class LibraryDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun putStreams(s: List<SavedStream>)
     @Query("DELETE FROM stream") abstract suspend fun clearStreams()
 
+    // ---- saved links (Network section) ----
+    @Query("SELECT * FROM saved_link ORDER BY isList DESC, addedAt DESC")
+    abstract fun links(): Flow<List<SavedLink>>
+    @Query("SELECT * FROM saved_link") abstract suspend fun allLinks(): List<SavedLink>
+    @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun putLink(l: SavedLink)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun putLinks(l: List<SavedLink>)
+    @Query("DELETE FROM saved_link WHERE url = :url") abstract suspend fun deleteLink(url: String)
+    @Query("UPDATE saved_link SET name = :name WHERE url = :url") abstract suspend fun renameLink(url: String, name: String)
+    @Query("UPDATE saved_link SET count = :count WHERE url = :url") abstract suspend fun setLinkCount(url: String, count: Int)
+
     // ---- played (new dot) and favourites ----
     /** Everything opened in the player, plus everything in history (older installs had no "played" table). */
     @Query("SELECT uri FROM played UNION SELECT uri FROM recent")

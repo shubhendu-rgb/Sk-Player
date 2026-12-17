@@ -23,6 +23,7 @@ class AppGraph(private val app: Application) {
     val db by lazy { AppDb.create(app) }
     val repository by lazy { Repository(app, db, settings) }
     val backup by lazy { Backup(app, repository) }
+    val channelLoader by lazy { com.example.core.network.ChannelLoader(app) }
 }
 
 class SkApplication : Application(), ImageLoaderFactory {
@@ -38,7 +39,7 @@ class VmFactory(private val g: AppGraph) : ViewModelProvider.Factory {
     override fun <T : ViewModel> create(modelClass: Class<T>): T = when (modelClass) {
         LibraryViewModel::class.java -> LibraryViewModel(g.repository)
         StatusViewModel::class.java -> StatusViewModel(g.repository)
-        PlaylistViewModel::class.java -> PlaylistViewModel(g.repository)
+        PlaylistViewModel::class.java -> PlaylistViewModel(g.repository, g.channelLoader)
         HiddenViewModel::class.java -> HiddenViewModel(g.repository)
         PlaybackViewModel::class.java -> PlaybackViewModel(g.repository)
         else -> error("Unknown ViewModel ${modelClass.name}")

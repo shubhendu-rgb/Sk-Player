@@ -214,6 +214,7 @@ private fun MainScreen(activity: FragmentActivity, graph: AppGraph, vmf: VmFacto
     var statusReload by remember { mutableIntStateOf(0) }
     var statusInfo by remember { mutableStateOf(false) }
     var streamDialog by remember { mutableStateOf(false) }
+    var streamError by remember { mutableStateOf<String?>(null) }
     var update by remember { mutableStateOf<UpdateInfo?>(null) }
     val (perms, requestRuntime) = rememberPermissionState(onChanged = { lib.refresh(); statusReload++ })
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
@@ -236,12 +237,14 @@ private fun MainScreen(activity: FragmentActivity, graph: AppGraph, vmf: VmFacto
     // Back steps out one level at a time: selection, folder or playlist, other tab. Only on the Local tab does it leave the app.
     // (The settings sheet handles its own back.)
     val openPlaylistId by playlists.openPlaylist.collectAsStateWithLifecycle()
+    val openChannelList by playlists.openList.collectAsStateWithLifecycle()
     BackHandler(enabled = !showHidden && !showHistory && !settingsOpen && !tutorialOn && (selection.active || searchOpen || tab != Tab.LOCAL)) {
         when {
             selection.active -> selection.clear()
             searchOpen -> closeSearch()
             tab == Tab.FOLDERS && foldersNav.page == FoldersPage.FOLDERS && foldersNav.openPath != null -> foldersNav.openPath = null
             tab == Tab.FOLDERS && foldersNav.page == FoldersPage.PLAYLISTS && openPlaylistId != null -> playlists.open(null)
+            tab == Tab.FOLDERS && foldersNav.page == FoldersPage.NETWORK && openChannelList != null -> playlists.closeList()
             tab == Tab.FOLDERS && foldersNav.page != FoldersPage.FOLDERS -> foldersNav.page = FoldersPage.FOLDERS
             else -> go(Tab.LOCAL)
         }
@@ -357,12 +360,25 @@ private fun MainScreen(activity: FragmentActivity, graph: AppGraph, vmf: VmFacto
         text = { Text("Swipe down with two fingers to view hidden videos") },
         confirmButton = { TextButton({ store.update { it.copy(hiddenHintSeen = true) } }) { Text("Got it") } },
     )
-    if (streamDialog) StreamDialog(onPlay = { name, url ->
-        playlists.rememberStream(name, url)
-        val yt = YoutubeResolver.isYoutubeUrl(url)   // a YouTube video is not a live channel: it has a seek bar and resumes
-        val i = PlayItem("s$url", name, url, isLive = !yt)
-        playback.play(i, listOf(i), resume = yt)
-    }) { streamDialog = false }
+    val linkLoading by playlists.linkLoading.collectAsStateWithLifecycle()
+    if (streamDialog) StreamDialog(loading = linkLoading, error = streamError, onPlay = { name, url ->
+        streamError = null
+        // Like VLC: a playlist link (for example an IPTV .m3u on GitHub) opens its channel list in Folders > Network, any other link plays.
+        playlists.openLink(name, url) { r ->
+            when (r) {
+                is PlaylistViewModel.LinkOutcome.ShowingList -> { streamDialog = false; go(Tab.FOLDERS); foldersNav.page = FoldersPage.NETWORK }
+                is PlaylistViewModel.LinkOutcome.Play -> {
+                    streamDialog = false
+                    playlists.rememberStream(r.name, r.url)
+                    val yt = YoutubeResolver.isYoutubeUrl(r.url)   // a YouTube video or a video file is not a live channel: it has a seek bar and resumes
+                    val live = !yt && com.example.core.network.ChannelUrls.isLive(r.url)
+                    val i = PlayItem("s${r.url}", r.name, r.url, isLive = live)
+                    playback.play(i, listOf(i), resume = !live)
+                }
+                is PlaylistViewModel.LinkOutcome.Error -> streamError = r.message
+            }
+        }
+    }) { playlists.cancelLink(); streamDialog = false; streamError = null }
     if (!tutorialOn) update?.let { info -> UpdateDialog(info, onLater = { store.update { it.copy(dismissedUpdate = info.version) } }) { update = null } }
     if (tutorialOn) TutorialOverlay(perms, requestRuntime, onFinish = { store.update { it.copy(tutorialDone = true, hiddenHintSeen = true) } })
 }
@@ -519,7 +535,7 @@ private fun QuickResume(lib: LibraryViewModel, playback: PlaybackViewModel, modi
 }
 
 @Composable
-private fun StreamDialog(onPlay: (String, String) -> Unit, onDismiss: () -> Unit) {
+private fun StreamDialog(loading: Boolean, error: String?, onPlay: (String, String) -> Unit, onDismiss: () -> Unit) {
     var url by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
     var bad by remember { mutableStateOf(false) }
@@ -528,15 +544,17 @@ private fun StreamDialog(onPlay: (String, String) -> Unit, onDismiss: () -> Unit
         text = {
             Column {
                 PlainField(name, { name = it }, "Name (optional)")
-                PlainField(url, { url = it; bad = false }, "http, https or rtsp link", Modifier.padding(top = 8.dp))
+                PlainField(url, { url = it; bad = false }, "Stream or playlist link (http, https, rtsp)", Modifier.padding(top = 8.dp))
                 if (bad) Text("Enter a valid http, https or rtsp link", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                if (error != null) Text(error, color = MaterialTheme.colorScheme.error, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                if (loading) Text("Checking the link...", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
             }
         },
         confirmButton = {
             TextButton({
                 val u = url.trim()
-                if (u.startsWith("http://") || u.startsWith("https://") || u.startsWith("rtsp://")) { onPlay(name.ifBlank { u }, u); onDismiss() } else bad = true
-            }) { Text("Play") }
+                if (u.startsWith("http://") || u.startsWith("https://") || u.startsWith("rtsp://")) onPlay(name, u) else bad = true
+            }, enabled = !loading) { Text("Open") }
         },
         dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
     )
