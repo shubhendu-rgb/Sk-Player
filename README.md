@@ -277,6 +277,6 @@ app/src/main/java/com/example/
 
 <div align="center">
 
-Developed by **[shubhendu-rgb](https://github.com/shubhendu-rgb)** · Support: `skyhelp12by7@gmail.com`
+Developed by **[shubhendu-rgb](https://github.com/shubhendu-rgb)** · if you have any issue contact: `skyhelp12by7@gmail.com`
 
 </div>
