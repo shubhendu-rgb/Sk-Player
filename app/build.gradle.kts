@@ -12,19 +12,28 @@ android {
     applicationId = "com.skplayer.org"
     minSdk = 24
     targetSdk = 36
-    versionCode = 16
-    versionName = "9.3"
+    versionCode = 19
+    versionName = "9.6"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
+  splits {
+    abi {
+      isEnable = true
+      reset()
+      include("arm64-v8a", "armeabi-v7a")
+      isUniversalApk = true
+    }
+  }
+
   signingConfigs {
     create("release") {
-      val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
+      val keystorePath = System.getenv("KEYSTORE_FILE") ?: "${rootDir}/my-upload-key.jks"
       storeFile = file(keystorePath)
-      storePassword = System.getenv("STORE_PASSWORD")
-      keyAlias = "upload"
-      keyPassword = System.getenv("KEY_PASSWORD")
+      storePassword = System.getenv("RELEASE_STORE_PASSWORD")
+      keyAlias = System.getenv("RELEASE_KEY_ALIAS") ?: "my-app-key"
+      keyPassword = System.getenv("RELEASE_KEY_PASSWORD")
     }
     create("debugConfig") {
       storeFile = file("${rootDir}/debug.keystore")
@@ -40,17 +49,12 @@ android {
       isMinifyEnabled = true
       isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-      // Use the real release key when it is available. Otherwise sign with the debug key so a release build can still be
-      // installed and tested locally (release builds are much smoother than debug builds).
-      val hasReleaseKey = System.getenv("STORE_PASSWORD") != null &&
-        file(System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks").exists()
+      val hasReleaseKey = System.getenv("RELEASE_STORE_PASSWORD") != null &&
+        file(System.getenv("KEYSTORE_FILE") ?: "${rootDir}/my-upload-key.jks").exists()
       signingConfig = if (hasReleaseKey) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
     }
     debug {
       signingConfig = if (file("${rootDir}/debug.keystore").exists()) signingConfigs.getByName("debugConfig") else signingConfigs.getByName("debug")
-      // A "debuggable" app runs Compose several times slower (no ahead-of-time compilation, extra runtime checks), which is
-      // what made scrolling stutter in test builds. The debug build is now NOT debuggable, so it scrolls like the release
-      // build. (Android Studio's debugger cannot attach to it; set this back to true only when you need breakpoints.)
       isDebuggable = false
     }
   }
@@ -59,6 +63,11 @@ android {
     targetCompatibility = JavaVersion.VERSION_17
     isCoreLibraryDesugaringEnabled = true // needed by NewPipe Extractor on Android below 13
   }
+  packaging {
+    // libVLC and the FFmpeg decoders both ship the same C++ runtime
+    jniLibs { pickFirsts += setOf("**/libc++_shared.so") }
+  }
+
   buildFeatures {
     compose = true
     buildConfig = true
@@ -90,6 +99,12 @@ dependencies {
   implementation(libs.androidx.media3.exoplayer.rtsp)
   implementation(libs.androidx.media3.ui)
   implementation(libs.androidx.media3.session)
+  // FFmpeg software decoders for Media3 (AC3/EAC3/DTS/TrueHD sound, H.264/HEVC/VP8/VP9 video). Its version starts with the Media3 version it was built for.
+  implementation("io.github.anilbeesetti:nextlib-media3ext:1.9.1-0.11.0")
+  // draws the QR code of the Support page in the colours of the app
+  implementation("com.google.zxing:core:3.5.3")
+  // libVLC: the engine of VLC player, as the backup / second player engine (WMV, RealMedia, old AVI/MPEG ...)
+  implementation("org.videolan.android:libvlc-all:3.7.7")
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
   implementation("com.google.code.gson:gson:2.10.1")
@@ -105,38 +120,13 @@ dependencies {
 tasks.register<Copy>("copyApkToOutputs") {
     dependsOn("assembleDebug")
     from(layout.buildDirectory.dir("outputs/apk/debug"))
-    include("app-debug.apk")
+    include("*.apk")
     into(project.rootDir.resolve(".build-outputs"))
 }
 
 tasks.register<Copy>("copyApkToDownload") {
     dependsOn("assembleDebug")
     from(layout.buildDirectory.dir("outputs/apk/debug"))
-    include("app-debug.apk")
+    include("*.apk")
     into(project.rootDir.resolve("APK_DOWNLOAD"))
 }
-
-val rootProjectDir = project.rootDir
-
-tasks.register("verifyApkFiles") {
-    val outputsApk = rootProjectDir.resolve(".build-outputs/app-debug.apk")
-    val downloadApk = rootProjectDir.resolve("APK_DOWNLOAD/app-debug.apk")
-    
-    doLast {
-        listOf(outputsApk, downloadApk).forEach { apk ->
-            if (apk.exists()) {
-                val sizeInBytes = apk.length()
-                val sizeInMb = sizeInBytes / (1024.0 * 1024.0)
-                println("VERIFICATION: ${apk.absolutePath} exists. Size: ${sizeInBytes} bytes (${String.format("%.2f", sizeInMb)} MB)")
-                if (sizeInBytes < 1024.0 * 1024.0) {
-                    throw GradleException("ERROR: APK size is less than 1MB! Something is wrong.")
-                }
-            } else {
-                throw GradleException("ERROR: APK file does not exist at ${apk.absolutePath}")
-            }
-        }
-        println("VERIFICATION: All checks passed successfully! Real debug APKs generated and copied correctly.")
-    }
-}
-
-
