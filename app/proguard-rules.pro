@@ -27,6 +27,10 @@
 -keep class androidx.media3.** { *; }
 -dontwarn androidx.media3.**
 
+# libVLC (native code calls back into these classes)
+-keep class org.videolan.libvlc.** { *; }
+-dontwarn org.videolan.**
+
 # NewPipe Extractor (YouTube links)
 -keep class org.schabi.newpipe.extractor.** { *; }
 -keep class org.mozilla.javascript.** { *; }

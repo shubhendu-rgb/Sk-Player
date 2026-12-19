@@ -266,7 +266,8 @@ private fun VideoItem(v: Video, columns: Int, selected: Boolean, selecting: Bool
  */
 @Composable
 private fun MoreButton(onClick: () -> Unit, modifier: Modifier, tint: Color) {
-    Box(modifier.clickable(onClick = onClick), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.MoreVert, "Options", tint = tint) }
+    // clip first: the press highlight is round, not a square box
+    Box(modifier.clip(androidx.compose.foundation.shape.CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.MoreVert, "Options", tint = tint) }
 }
 
 @Composable

@@ -26,7 +26,22 @@ import org.json.JSONObject
  */
 object OnlineSubtitles {
     class Lang(val code: String, val label: String)
-    class Result(val title: String, val language: String, val author: String, val downloadUrl: String)
+    /** How a result relates to the episode the person is watching. PACK = a whole season (its zip holds the episode). */
+    enum class Match { NONE, EXACT, PACK }
+
+    /** [season] and [episode] are 0 when unknown. [match] is NONE for movies. */
+    class Result(
+        val title: String, val language: String, val author: String, val downloadUrl: String,
+        val season: Int = 0, val episode: Int = 0, val match: Match = Match.NONE,
+    ) {
+        /** Short tag for the row, for example "Episode 5" or "S2 · Episode 5" or "Full season". */
+        val label: String
+            get() = when {
+                episode > 0 -> (if (season > 0) "S$season · " else "") + "Episode $episode"
+                match == Match.PACK || season > 0 -> if (season > 0) "Season $season pack" else "Season pack"
+                else -> ""
+            }
+    }
 
     val languages = listOf(
         Lang("EN", "English"), Lang("HI", "Hindi"), Lang("TA", "Tamil"), Lang("TE", "Telugu"), Lang("ML", "Malayalam"),
@@ -81,24 +96,11 @@ object OnlineSubtitles {
         OkHttpClient.Builder().connectTimeout(12, TimeUnit.SECONDS).readTimeout(25, TimeUnit.SECONDS).build()
     }
 
-    private val noise = Regex(
-        """(?i)\b(2160p|1080p|720p|480p|360p|4k|uhd|hdr|hdtv|webrip|web-dl|webdl|web|bluray|brrip|bdrip|dvdrip|hdrip|x264|x265|h264|h265|hevc|avc|aac|ac3|dts|10bit|remux|yify|yts|rarbg|amzn|nf|extended|unrated|repack|proper)\b"""
-    )
-    private val videoExtensions = setOf("mp4", "mkv", "avi", "mov", "wmv", "flv", "webm", "m4v", "ts", "3gp", "mpg", "mpeg")
-    private val year = Regex("""\b(19|20)\d{2}\b""")
-    private val episode = Regex("""(?i)\bS(\d{1,2})\s?E(\d{1,3})\b""")
-
-    /** "Inception.2010.1080p.BluRay.x264.mkv" becomes "Inception". A TV episode keeps its S01E02 tag. */
-    fun cleanTitle(raw: String): String {
-        val ext = raw.substringAfterLast('.', "").lowercase()
-        var t = if (ext in videoExtensions) raw.substringBeforeLast('.') else raw
-        t = t.replace(Regex("""[\[(][^\])]*[\])]"""), " ").replace('.', ' ').replace('_', ' ').replace('-', ' ')
-        val ep = episode.find(t)
-        // a year or a quality word ends the title; an episode tag (S01E02) is kept when it comes first
-        val stop = listOfNotNull(year.find(t)?.range?.first, noise.find(t)?.range?.first).minOrNull()
-        val cut = if (ep != null && (stop == null || ep.range.first < stop)) ep.range.last + 1 else stop ?: t.length
-        return t.substring(0, cut.coerceIn(0, t.length)).replace(Regex("""\s+"""), " ").trim()
-    }
+    /**
+     * "Inception.2010.1080p.BluRay.x264.mkv" becomes "Inception". An episode keeps its tag, whatever the naming style:
+     * "[SubsPlease] Frieren - 05 (1080p).mkv" becomes "Frieren E05", "Show.S02E10.mkv" becomes "Show S02E10".
+     */
+    fun cleanTitle(raw: String): String = EpisodeParser.parse(raw).query
 
     /** [userKey] blank = use the built-in key (limited per day, counted only when SubDL really answered). */
     suspend fun search(context: Context, userKey: String, query: String, langCode: String): kotlin.Result<List<Result>> = withContext(Dispatchers.IO) {
@@ -120,21 +122,44 @@ object OnlineSubtitles {
     }
 
     private fun searchWith(apiKey: String, query: String, langCode: String): List<Result> {
-        val ep = episode.find(query)
-        val name = (if (ep != null) query.replace(ep.value, " ") else query).replace(Regex("""\s+"""), " ").trim()
+        val target = EpisodeParser.parse(query)
+        val name = (if (target.isEpisode) target.show else query).replace(Regex("""\s+"""), " ").trim()
+        val season = target.season
+        val ep = target.episode
+
+        if (ep == null) {   // a movie (or a name without an episode): one plain search, as before
+            val list = fetch(apiKey, name, langCode, tv = false, season = null, episode = null, target = target)
+            if (list.isEmpty()) throw Exception("No subtitles found. Try the English title, or another language.")
+            return list
+        }
+
+        // An episode: ask SubDL for exactly that episode first. Many entries have no season/episode filled in, so when nothing
+        // exact comes back the whole show is searched too and the episode is found by reading the release names.
+        val first = try { fetch(apiKey, name, langCode, tv = true, season = season, episode = ep, target = target) }
+        catch (e: AuthException) { throw e } catch (e: Exception) { emptyList() }
+        var all = first
+        if (first.none { it.match == Match.EXACT }) {
+            val wide = try { fetch(apiKey, name, langCode, tv = true, season = null, episode = null, target = target) }
+            catch (e: AuthException) { throw e } catch (e: Exception) { if (first.isEmpty()) throw e else emptyList() }
+            all = (first + wide).distinctBy { it.downloadUrl }
+        }
+        if (all.isEmpty()) throw Exception("No subtitles found. Try the English title, or another language.")
+        // read like an episode list: by season, then episode; the ones that fit the video are marked in the panel
+        return all.sortedWith(compareBy({ if (it.season > 0) it.season else Int.MAX_VALUE }, { if (it.episode > 0) it.episode else Int.MAX_VALUE }, { it.title }))
+    }
+
+    private fun fetch(apiKey: String, name: String, langCode: String, tv: Boolean, season: Int?, episode: Int?, target: EpisodeInfo): List<Result> {
         val url = API.toHttpUrl().newBuilder()
             .addQueryParameter("api_key", apiKey.trim())
             .addQueryParameter("film_name", name)
             .addQueryParameter("languages", langCode)
             .addQueryParameter("subs_per_page", "30")
             .apply {
-                if (ep != null) {
-                    addQueryParameter("type", "tv")
-                    addQueryParameter("season_number", ep.groupValues[1].toInt().toString())
-                    addQueryParameter("episode_number", ep.groupValues[2].toInt().toString())
-                }
+                if (tv) addQueryParameter("type", "tv")
+                if (season != null) addQueryParameter("season_number", season.toString())
+                if (episode != null) addQueryParameter("episode_number", episode.toString())
             }.build()
-        val list = client.newCall(Request.Builder().url(url).header("Accept", "application/json").build()).execute().use { r ->
+        return client.newCall(Request.Builder().url(url).header("Accept", "application/json").build()).execute().use { r ->
             val body = r.body?.string().orEmpty()
             if (r.code == 401 || r.code == 403) throw AuthException()
             if (r.code == 429) throw Exception("SubDL daily limit reached. Try again tomorrow.")
@@ -152,21 +177,41 @@ object OnlineSubtitles {
                     val path = o.optString("url")
                     val link = o.optString("download_link").ifBlank { if (path.startsWith("http")) path else DL_HOST + path }
                     if (path.isBlank() && link.isBlank()) continue
-                    add(Result(
-                        title = o.optString("release_name").ifBlank { o.optString("name") }.ifBlank { name },
-                        language = o.optString("lang").replaceFirstChar { it.uppercase() },
-                        author = o.optString("author"),
-                        downloadUrl = link,
-                    ))
+                    val title = o.optString("release_name").ifBlank { o.optString("name") }.ifBlank { name }
+                    add(rate(o, title, link, target))
                 }
             }
         }
-        if (list.isEmpty()) throw Exception("No subtitles found. Try the English title, or another language.")
-        return list
+    }
+
+    /**
+     * Decides whether one search entry is the episode being watched.
+     * An episode number written in the release name wins (SubDL's own season/episode fields are often 0 or wrong);
+     * then the fields; a season-wide entry counts as a pack.
+     */
+    private fun rate(o: JSONObject, title: String, link: String, target: EpisodeInfo): Result {
+        val apiSeason = o.optInt("season", 0).coerceAtLeast(0)
+        val apiEpisode = o.optInt("episode", 0).coerceAtLeast(0)
+        val language = o.optString("lang").replaceFirstChar { it.uppercase() }
+        val author = o.optString("author")
+        val want = target.episode
+        val named = EpisodeParser.parse(title.ifBlank { o.optString("name") })
+        val season = named.season ?: apiSeason
+        val episode = named.episode ?: apiEpisode
+        fun seasonOk() = target.season == null || season <= 0 || season == target.season
+        val match = when {
+            want == null -> Match.NONE
+            named.episode != null -> if (named.episode == want && seasonOk()) Match.EXACT else Match.NONE
+            apiEpisode > 0 -> if (apiEpisode == want && seasonOk()) Match.EXACT else Match.NONE
+            EpisodeParser.matches(title, target) -> Match.EXACT
+            (o.optBoolean("full_season", false) || apiSeason > 0 || Regex("""(?i)\bseason\b|\bcomplete\b""").containsMatchIn(title)) && seasonOk() -> Match.PACK
+            else -> Match.NONE
+        }
+        return Result(title, language, author, link, season, episode, match)
     }
 
     /** Downloads the zip, takes the best subtitle file inside and converts it to UTF-8. Returns the file name and its bytes. */
-    suspend fun download(result: Result, langCode: String): kotlin.Result<Pair<String, ByteArray>> = withContext(Dispatchers.IO) {
+    suspend fun download(result: Result, langCode: String, target: EpisodeInfo? = null): kotlin.Result<Pair<String, ByteArray>> = withContext(Dispatchers.IO) {
         runCatching {
             val raw = client.newCall(Request.Builder().url(result.downloadUrl).build()).execute().use { r ->
                 if (!r.isSuccessful) throw Exception("Download failed (HTTP ${r.code}).")
@@ -188,18 +233,21 @@ object OnlineSubtitles {
             var bytes = raw
             if (isZip) {
                 val order = listOf("srt", "vtt", "ass", "ssa", "ttml")
-                var best: Pair<String, ByteArray>? = null
-                var bestRank = Int.MAX_VALUE
+                val files = ArrayList<Pair<String, ByteArray>>()
                 ZipInputStream(ByteArrayInputStream(raw)).use { z ->
                     while (true) {
                         val e = z.nextEntry ?: break
-                        if (e.isDirectory) continue
-                        val rank = order.indexOf(e.name.substringAfterLast('.', "").lowercase())
-                        if (rank < 0 || rank >= bestRank) continue
-                        bestRank = rank
-                        best = e.name.substringAfterLast('/') to z.readBytes()
+                        if (e.isDirectory || e.name.substringAfterLast('.', "").lowercase() !in order) continue
+                        files += e.name.substringAfterLast('/') to z.readBytes()
+                        if (files.size >= 400) break
                     }
                 }
+                fun rank(f: Pair<String, ByteArray>) = order.indexOf(f.first.substringAfterLast('.', "").lowercase())
+                // a season pack holds one file per episode: take the file of the episode being watched
+                val wanted = target?.takeIf { it.isEpisode }
+                val pool = if (wanted != null && files.size > 1) files.filter { EpisodeParser.matches(it.first, wanted) } else files
+                if (wanted != null && files.size > 1 && pool.isEmpty()) throw Exception("This pack has no file for episode ${wanted.episode}. Try another result.")
+                val best = pool.minByOrNull { rank(it) }
                 val b = best ?: throw Exception("No subtitle file was found inside the download.")
                 name = b.first; bytes = b.second
             }

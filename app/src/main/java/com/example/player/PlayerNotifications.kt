@@ -66,21 +66,24 @@ object PlayerNotifications {
         )
     }
 
-    fun update(s: PlayerSession) {
+    /** Builds the notification for the open player. Also used by [com.example.BackgroundAudioService] as its foreground notification. */
+    fun build(s: PlayerSession): android.app.Notification? {
         val ctx = s.activity.applicationContext
-        val session = mediaSession ?: return
-        val item = s.item ?: return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
-
+        val item = s.item ?: return null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val nm = ctx.getSystemService(NotificationManager::class.java)
+            if (nm.getNotificationChannel(CHANNEL_ID) == null) {
+                nm.createNotificationChannel(NotificationChannel(CHANNEL_ID, "Video playback", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
+            }
+        }
         val open = PendingIntent.getActivity(
             ctx, 0, ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)?.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val n = NotificationCompat.Builder(ctx, CHANNEL_ID)
+        val b = NotificationCompat.Builder(ctx, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_play_arrow_m3)
             .setContentTitle(item.title)
-            .setContentText(if (item.isLive) "Live" else "Sk Player")
+            .setContentText(if (item.isLive) "Live" else if (s.inBackgroundAudio) "Playing as audio" else "Sk Player")
             .setContentIntent(open)
             .setOngoing(s.isPlaying)
             .setOnlyAlertOnce(true)
@@ -89,8 +92,28 @@ object PlayerNotifications {
             .addAction(R.drawable.ic_skip_previous_m3, "Previous", PlayerActions.pending(ctx, PlayerActions.PREVIOUS, 1))
             .addAction(if (s.isPlaying) R.drawable.ic_pause_m3 else R.drawable.ic_play_arrow_m3, if (s.isPlaying) "Pause" else "Play", PlayerActions.pending(ctx, PlayerActions.PLAY_PAUSE, 2))
             .addAction(R.drawable.ic_skip_next_m3, "Next", PlayerActions.pending(ctx, PlayerActions.NEXT, 3))
-            .setStyle(MediaStyleNotificationHelper.MediaStyle(session).setShowActionsInCompactView(0, 1, 2))
-            .build()
+        mediaSession?.let { b.setStyle(MediaStyleNotificationHelper.MediaStyle(it).setShowActionsInCompactView(0, 1, 2)) }
+        return b.build()
+    }
+
+    /** A bare notification, only so a foreground service that has nothing to show can still satisfy Android before it stops. */
+    fun placeholder(ctx: Context): android.app.Notification {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val nm = ctx.getSystemService(NotificationManager::class.java)
+            if (nm.getNotificationChannel(CHANNEL_ID) == null) {
+                nm.createNotificationChannel(NotificationChannel(CHANNEL_ID, "Video playback", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
+            }
+        }
+        return NotificationCompat.Builder(ctx, CHANNEL_ID).setSmallIcon(R.drawable.ic_play_arrow_m3).setContentTitle("Sk Player").setSilent(true).build()
+    }
+
+    fun update(s: PlayerSession) {
+        val ctx = s.activity.applicationContext
+        if (mediaSession == null) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        val n = build(s) ?: return
+        // the same id updates the notification in place, also when the background-audio service holds it as its foreground notification
         runCatching { NotificationManagerCompat.from(ctx).notify(NOTIFICATION_ID, n) }
     }
 

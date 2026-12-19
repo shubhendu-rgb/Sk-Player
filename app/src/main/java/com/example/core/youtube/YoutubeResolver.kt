@@ -7,6 +7,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import org.schabi.newpipe.extractor.NewPipe
+import org.schabi.newpipe.extractor.Page
+import org.schabi.newpipe.extractor.InfoItem
+import org.schabi.newpipe.extractor.ServiceList
+import org.schabi.newpipe.extractor.playlist.PlaylistInfo
+import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamType
@@ -21,6 +26,12 @@ object YoutubeResolver {
 
     class YtStream(val url: String, val height: Int, val mime: String, val videoOnly: Boolean, val bitrate: Int)
 
+    /** One video of a playlist or of the "related videos" list. [url] is always a plain https://www.youtube.com/watch?v=ID link. */
+    class YtItem(val url: String, val title: String, val durationMs: Long, val uploader: String)
+
+    /** A playlist / mix opened from a link. [startIndex] is the video to play first (the first one, or the one named in the link). */
+    class PlaylistResult(val title: String, val items: List<YtItem>, val startIndex: Int, val nextPage: Page?)
+
     class Resolved(
         val title: String,
         val durationMs: Long,
@@ -28,6 +39,7 @@ object YoutubeResolver {
         val hlsUrl: String?,
         val video: List<YtStream>,   // best first
         val audio: List<YtStream>,   // best first
+        val related: List<YtItem> = emptyList(),   // YouTube's "up next" suggestions for this video
     ) {
         /**
          * Picks the stream(s) to play for a maximum height.
@@ -53,6 +65,23 @@ object YoutubeResolver {
         "youtube-nocookie.com", "www.youtube-nocookie.com",
     )
     private val idRegex = Regex("""(?:[?&]v=|youtu\.be/|/shorts/|/live/|/embed/)([A-Za-z0-9_-]{11})""")
+
+    private val listRegex = Regex("""[?&]list=([A-Za-z0-9_-]{10,})""")
+
+    /** The 11-character video id inside a YouTube link, or null. */
+    fun videoId(url: String): String? = idRegex.find(url)?.groupValues?.get(1)
+
+    /** A YouTube link that names a playlist or mix (playlist?list=..., or watch?v=..&list=..). */
+    fun isPlaylistLink(url: String): Boolean = isYoutubeUrl(url) && listRegex.containsMatchIn(url)
+
+    fun watchUrl(id: String) = "https://www.youtube.com/watch?v=$id"
+
+    /**
+     * One address per video: youtu.be/ID?si=..., m.youtube.com/watch?v=ID&t=30s and the plain watch link are the same video,
+     * so history, resume position and favourites must find it under the same key. Anything else is returned unchanged.
+     */
+    fun canonical(uri: String): String =
+        if (isYoutubeUrl(uri) && !uri.contains("/playlist")) videoId(uri)?.let(::watchUrl) ?: uri else uri
 
     fun isYoutubeUrl(url: String): Boolean {
         val host = runCatching { Uri.parse(url.trim()).host?.lowercase() }.getOrNull() ?: return false
@@ -103,7 +132,49 @@ object YoutubeResolver {
             // no direct streams at all: the HLS playlist (when YouTube gives one) is the last way to play it
             if (!live && video.isEmpty() && hls == null) error("No playable stream was found for this video")
 
-            Resolved(info.name.orEmpty(), info.duration * 1000L, live, hls, video, audio)
+            Resolved(info.name.orEmpty(), info.duration * 1000L, live, hls, video, audio, toItems(info.relatedItems).take(MAX_RELATED))
+        }
+    }
+
+    private const val MAX_RELATED = 25
+
+    /** Only real videos with a usable link; the same video is never listed twice. */
+    private fun toItems(list: List<InfoItem>?): List<YtItem> =
+        list.orEmpty().asSequence()
+            .filterIsInstance<StreamInfoItem>()
+            .mapNotNull { i ->
+                val id = videoId(i.url.orEmpty()) ?: return@mapNotNull null
+                YtItem(watchUrl(id), i.name.orEmpty().ifBlank { "YouTube video" }, if (i.duration > 0) i.duration * 1000L else 0L, i.uploaderName.orEmpty())
+            }
+            .distinctBy { it.url }
+            .toList()
+
+    /**
+     * Opens a playlist or mix link. Plays from the video named in the link when there is one (watch?v=ID&list=...),
+     * otherwise from the first video of the list. Only the first page is read here; [morePlaylistItems] reads the next ones.
+     */
+    suspend fun resolvePlaylist(url: String): Result<PlaylistResult> = withContext(Dispatchers.IO) {
+        runCatching {
+            ensureStarted()
+            val info = PlaylistInfo.getInfo(url.trim())
+            var items = toItems(info.relatedItems)
+            if (items.isEmpty()) error("This playlist has no playable videos")
+            var start = 0
+            val wanted = videoId(url)
+            if (wanted != null) {
+                val at = items.indexOfFirst { videoId(it.url) == wanted }
+                if (at >= 0) start = at else items = listOf(YtItem(watchUrl(wanted), "YouTube video", 0L, "")) + items
+            }
+            PlaylistResult(info.name.orEmpty(), items, start, if (info.hasNextPage()) info.nextPage else null)
+        }
+    }
+
+    /** The next page of a playlist: its videos and the page after it (null at the end). */
+    suspend fun morePlaylistItems(url: String, page: Page): Result<Pair<List<YtItem>, Page?>> = withContext(Dispatchers.IO) {
+        runCatching {
+            ensureStarted()
+            val p = PlaylistInfo.getMoreItems(ServiceList.YouTube, url.trim(), page)
+            toItems(p.items) to (if (p.hasNextPage()) p.nextPage else null)
         }
     }
 

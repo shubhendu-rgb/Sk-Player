@@ -5,6 +5,7 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -154,6 +155,7 @@ const val FAV_PATH = "__favorites__"
 private fun FolderPage(actions: VideoActions, settings: Settings, selection: SelectionState, nav: FoldersNav, query: String) {
     val folders by actions.lib.folders.collectAsStateWithLifecycle()
     val favUris by actions.lib.favorites.collectAsStateWithLifecycle()
+    val onlineFavs by actions.lib.onlineFavorites.collectAsStateWithLifecycle()
     var rearrange by remember { mutableStateOf(false) }
     val q = query.trim()
 
@@ -167,13 +169,13 @@ private fun FolderPage(actions: VideoActions, settings: Settings, selection: Sel
         if (nav.openPath == FAV_PATH) Folder(FAV_PATH, "Favourites", favVideos, favVideos.sumOf { it.sizeBytes })
         else folders.firstOrNull { it.path == nav.openPath }
 
-    if (open != null) { FolderDetail(open, actions, settings, selection, q); return }
+    if (open != null) { FolderDetail(open, actions, settings, selection, q, if (open.path == FAV_PATH) onlineFavs else emptyList()); return }
 
     val shown = remember(folders, q) {
         if (q.isEmpty()) folders else folders.filter { f -> f.name.contains(q, true) || f.videos.any { it.title.contains(q, true) } }
     }
     val showFav = q.isEmpty() || "favourites".contains(q, true)
-    if (folders.isEmpty() && favVideos.isEmpty()) { EmptyState(Icons.Rounded.Folder, "No folders yet", "Folders with videos will appear here."); return }
+    if (folders.isEmpty() && favVideos.isEmpty() && onlineFavs.isEmpty()) { EmptyState(Icons.Rounded.Folder, "No folders yet", "Folders with videos will appear here."); return }
     if (shown.isEmpty() && !showFav) { EmptyState(Icons.Rounded.Folder, "No matches", "No folder or video name contains \"$q\"."); return }
 
     fun move(from: Int, to: Int) {
@@ -196,7 +198,7 @@ private fun FolderPage(actions: VideoActions, settings: Settings, selection: Sel
                         Icon(Icons.Rounded.Favorite, null, Modifier.size(36.dp), tint = Color(0xFFFF5C7A))
                         Column(Modifier.weight(1f)) {
                             Text("Favourites", fontWeight = FontWeight.SemiBold, maxLines = 1)
-                            Text("${favVideos.size} videos  ·  ${formatSize(favVideos.sumOf { it.sizeBytes })}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("${favVideos.size + onlineFavs.size} videos  ·  ${formatSize(favVideos.sumOf { it.sizeBytes })}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -226,16 +228,62 @@ private fun FolderPage(actions: VideoActions, settings: Settings, selection: Sel
 
 /** The inside of a folder. Its back arrow, name and sort button are in the main toolbar (see GlassHeader in AppRoot). */
 @Composable
-private fun FolderDetail(folder: Folder, actions: VideoActions, settings: Settings, selection: SelectionState, query: String) {
+private fun FolderDetail(folder: Folder, actions: VideoActions, settings: Settings, selection: SelectionState, query: String, online: List<com.example.core.db.FavoriteVideo> = emptyList()) {
     val isFav = folder.path == FAV_PATH
     val sorted = remember(folder, settings.folderSort, query) {
         val base = if (isFav) folder.videos else actions.lib.sortInFolder(folder.videos, settings.folderSort)
         if (query.isEmpty()) base else base.filter { it.title.contains(query, true) }
     }
+    val onlineShown = remember(online, query) { if (query.isEmpty()) online else online.filter { it.title.contains(query, true) } }
     when {
+        // favourites of YouTube / web videos live next to the files on the phone: two tabs, so file actions never touch a web video
+        isFav && online.isNotEmpty() -> {
+            var showOnline by rememberSaveable { mutableStateOf(sorted.isEmpty()) }
+            Column(Modifier.fillMaxSize()) {
+                Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(!showOnline, { showOnline = false }, { Text("On this phone (${sorted.size})") })
+                    FilterChip(showOnline, { showOnline = true }, { Text("Online (${onlineShown.size})") })
+                }
+                when {
+                    showOnline && onlineShown.isEmpty() -> EmptyState(Icons.Rounded.Favorite, "No matches", "No online favourite matches your search.")
+                    showOnline -> OnlineFavouriteList(onlineShown, actions)
+                    sorted.isEmpty() -> EmptyState(Icons.Rounded.Favorite, "No favourites on this phone", "Tap the heart in the player to keep a video here.")
+                    else -> VideoGrid(sorted, settings.gridSize.coerceIn(1, 3), settings, actions, selection)
+                }
+            }
+        }
         sorted.isEmpty() && isFav && query.isEmpty() -> EmptyState(Icons.Rounded.Favorite, "No favourites yet", "Tap the heart in the player to keep a video here.")
         sorted.isEmpty() -> EmptyState(Icons.Rounded.Folder, "No matches", "No video in this folder matches your search.")
         else -> VideoGrid(sorted, settings.gridSize.coerceIn(1, 3), settings, actions, selection)
+    }
+}
+
+/** Favourite YouTube and web videos: tap to play (the list is the queue), the heart removes one. */
+@Composable
+private fun OnlineFavouriteList(items: List<com.example.core.db.FavoriteVideo>, actions: VideoActions) {
+    val queue = remember(items) { items.map { PlayItem("f${it.uri}", it.title.ifBlank { it.uri }, it.uri, it.durationMs) } }
+    LazyColumn(
+        state = com.example.ui.common.rememberTrackedListState(),
+        contentPadding = PaddingValues(12.dp, 8.dp, 12.dp, com.example.ui.common.LocalBottomPad.current),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        itemsIndexed(items, key = { _, f -> f.uri }) { i, f ->
+            val yt = remember(f.uri) { com.example.core.youtube.YoutubeResolver.isYoutubeUrl(f.uri) }
+            Row(
+                Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable { actions.onPlay(queue[i], queue) }.padding(6.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(Modifier.width(128.dp).aspectRatio(16f / 9f).clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceVariant)) {
+                    if (yt) Thumb(f.uri, Modifier.fillMaxSize()) else Icon(Icons.Rounded.LiveTv, null, Modifier.align(Alignment.Center))
+                    if (f.durationMs > 0) Badge(formatDuration(f.durationMs), Modifier.align(Alignment.BottomEnd))
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(f.title.ifBlank { f.uri }, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 14.sp)
+                    Text(if (yt) "YouTube" else "Web video", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                IconButton({ actions.lib.setFavorite(f.uri, false) }) { Icon(Icons.Rounded.Favorite, "Remove from favourites", tint = Color(0xFFFF5C7A)) }
+            }
+        }
     }
 }
 
@@ -628,7 +676,7 @@ private fun ChannelRow(ch: Channel, saved: Boolean, onPlay: () -> Unit, onMenu: 
             Text(ch.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 15.sp)
             if (ch.group.isNotEmpty()) Text(ch.group, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Box(Modifier.size(40.dp).clickable(onClick = onSave), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape).clickable(onClick = onSave), contentAlignment = Alignment.Center) {
             Icon(
                 if (saved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder, if (saved) "Remove from saved" else "Save channel",
                 tint = if (saved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,

@@ -128,7 +128,13 @@ fun PlayerScreen(
     queueIndex: Int = -1,
     onPlayAt: (Int) -> Unit = {},
     isFavorite: Boolean = false,
-    onToggleFavorite: () -> Unit = {},
+    onToggleFavorite: (PlayItem, Long) -> Unit = { _, _ -> },
+    queueIsRelated: Boolean = false,
+    onYoutubeRelated: (String, List<com.example.core.youtube.YoutubeResolver.YtItem>) -> Unit = { _, _ -> },
+    onYoutubePlaylist: (String, List<com.example.core.youtube.YoutubeResolver.YtItem>, Int) -> Unit = { _, _, _ -> },
+    onQueueAppend: (String, List<com.example.core.youtube.YoutubeResolver.YtItem>) -> Unit = { _, _ -> },
+    currentFlow: kotlinx.coroutines.flow.Flow<Pair<PlayItem, Long>?>? = null,
+    onUseVlc: (Long) -> Unit = {},
 ) {
     val context = LocalContext.current
     val activity = remember { context.findActivity()!! }
@@ -150,8 +156,14 @@ fun PlayerScreen(
         session.hasNext = hasNext || session.shuffleOn
         session.isFavorite = isFavorite
         session.onToggleFavoriteCallback = onToggleFavorite
+        session.queueIsRelated = queueIsRelated
+        session.onYoutubeRelatedCallback = onYoutubeRelated
+        session.onYoutubePlaylistCallback = onYoutubePlaylist
+        session.onQueueAppendCallback = onQueueAppend
+        session.currentFlow = currentFlow
+        session.onUseVlcCallback = onUseVlc
     }
-    LaunchedEffect(item.id) { session.load(item, startMs) }
+    LaunchedEffect(item.id) { session.loadFromScreen(item, startMs) }
 
     // Full screen while the player is open. With "Status bar in player" on, only the navigation bar hides and the
     // (transparent) status bar stays over the video, with light icons.
@@ -170,6 +182,15 @@ fun PlayerScreen(
             c.show(WindowInsetsCompat.Type.systemBars())
             c.isAppearanceLightStatusBars = wasLightIcons
         }
+    }
+    // The screen stays on while the video plays or loads. When it is paused (or ended, or has an error) the normal screen timeout
+    // of the phone applies again, so a forgotten pause does not drain the battery.
+    val keepScreenOn = (session.isPlaying || session.isBuffering) && !session.ended && session.error == null
+    DisposableEffect(keepScreenOn) {
+        val window = activity.window
+        if (keepScreenOn) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose { window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
     }
     DisposableEffect(Unit) {
         onDispose {
@@ -304,6 +325,7 @@ fun PlayerScreen(
                     Text(msg, color = Color.White, fontSize = 14.sp)
                     Row {
                         TextButton({ session.retry() }) { Text("Retry", color = design.accent) }
+                        if (session.canUseVlc) TextButton({ session.switchToVlc() }) { Text("Try VLC engine", color = design.accent) }
                         TextButton(onClose) { Text("Close", color = Color.White) }
                     }
                 }
@@ -325,7 +347,7 @@ fun PlayerScreen(
                 Panel.MORE -> MorePanel(session, settings, settingsStore, design, onShare = { shareFrom(session, context) }, onClose = close)
                 Panel.SPEED -> SpeedPanel(session, design, close)
                 Panel.EFFECTS -> EffectsPanel(session, settings, settingsStore, design, close)
-                Panel.TRACKS -> TracksPanel(session, design, close)
+                Panel.TRACKS -> TracksPanel(session, settings, design, close)
                 Panel.SUBTITLES -> SubtitlesPanel(session, settings, settingsStore, design, close)
                 Panel.FILTERS -> FiltersPanel(session, settings, design, close)
                 Panel.QUALITY -> QualityPanel(session, design, close)
@@ -435,7 +457,7 @@ private fun androidx.compose.foundation.layout.BoxScope.Controls(
         Text(s.item?.title.orEmpty(), color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         CtrlButton(Icons.Rounded.Audiotrack, "Tracks", d) { touched(); s.togglePanel(Panel.TRACKS) }
         CtrlButton(Icons.Rounded.Subtitles, "Subtitles", d) { touched(); s.togglePanel(Panel.SUBTITLES) }
-        if (!live) Box(Modifier.size(44.dp).clip(d.buttonShape).background(d.buttonBg).clickable { touched(); s.onToggleFavoriteCallback?.invoke() }, contentAlignment = Alignment.Center) {
+        if (!live) Box(Modifier.size(44.dp).clip(d.buttonShape).background(d.buttonBg).clickable { touched(); s.item?.let { v -> s.onToggleFavoriteCallback?.invoke(v, s.durationMs) } }, contentAlignment = Alignment.Center) {
             Icon(
                 if (s.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                 if (s.isFavorite) "Remove from favourites" else "Add to favourites",

@@ -18,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.fragment.app.FragmentActivity
 import com.example.core.PlayItem
+import com.example.core.youtube.YoutubeResolver
 import com.example.player.PlayerHost
 import com.example.ui.app.AppRoot
 import com.example.ui.lock.LockScreen
@@ -54,21 +55,52 @@ class MainActivity : FragmentActivity() {
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); handleIntent(intent) }
 
-    /** Videos opened from other apps ("Open with"). */
+    /**
+     * Opened from another app: a video file ("Open with"), a YouTube link shared with Share > Sk Player, or a YouTube link
+     * tapped in another app. A shared text can hold a title and a link ("Song name https://youtu.be/..."); the link is used.
+     */
     private fun handleIntent(i: Intent?) {
-        val uri: Uri = i?.takeIf { it.action == Intent.ACTION_VIEW }?.data ?: return
-        val name = if (uri.scheme == "content") runCatching {
-            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c: Cursor -> if (c.moveToFirst()) c.getString(0) else null }
-        }.getOrNull() else uri.lastPathSegment
-        external = PlayItem("x$uri", name ?: "Video", uri.toString())
+        i ?: return
+        when (i.action) {
+            Intent.ACTION_SEND -> {
+                val text = i.getStringExtra(Intent.EXTRA_TEXT) ?: return
+                val link = Regex("""https?://[^\s<>"']+""").findAll(text).map { it.value.trimEnd('.', ',', ')', ';') }
+                    .firstOrNull { YoutubeResolver.isYoutubeUrl(it) } ?: return
+                external = youtubeItem(link)
+            }
+            Intent.ACTION_VIEW -> {
+                val uri: Uri = i.data ?: return
+                if (uri.scheme == "http" || uri.scheme == "https") {
+                    val link = uri.toString()
+                    if (YoutubeResolver.isYoutubeUrl(link)) external = youtubeItem(link)
+                    return
+                }
+                val name = if (uri.scheme == "content") runCatching {
+                    contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c: Cursor -> if (c.moveToFirst()) c.getString(0) else null }
+                }.getOrNull() else uri.lastPathSegment
+                external = PlayItem("x$uri", name ?: "Video", uri.toString())
+            }
+        }
+    }
+
+    private fun youtubeItem(link: String) = PlayItem("s$link", "YouTube", link)
+
+    override fun onStart() {
+        super.onStart()
+        // back on screen: the picture comes back (it was switched off while only the sound played)
+        PlayerHost.session?.exitBackgroundAudio()
     }
 
     override fun onStop() {
         super.onStop()
         graph.settings.flush()
-        // Leaving the app (home, recents) pauses the video. Picture-in-Picture only starts from its button in the player.
-        if (!isChangingConfigurations && !isInPictureInPictureMode) PlayerHost.session?.pause()
-        // lock again after leaving the app, unless a video keeps playing in a Picture-in-Picture window
+        val session = PlayerHost.session
+        if (!isChangingConfigurations && !isInPictureInPictureMode) {
+            // "Play as audio in background" (Tracks panel): a playing video goes on as sound only. Otherwise leaving the app pauses it.
+            // Picture-in-Picture only starts from its button in the player.
+            if (session != null && session.isPlaying && graph.settings.current.backgroundAudio) session.enterBackgroundAudio() else session?.pause()
+        }
+        // lock again after leaving the app, unless a video keeps playing in a Picture-in-Picture window or as background audio
         if (!isChangingConfigurations && graph.settings.current.hasLock && PlayerHost.session?.isPlaying != true) locked = true
     }
 

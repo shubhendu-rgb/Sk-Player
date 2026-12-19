@@ -35,6 +35,8 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.FilledTonalButton
@@ -66,6 +68,8 @@ import androidx.fragment.app.FragmentActivity
 import coil.imageLoader
 import com.example.core.Backup
 import com.example.core.settings.ColorSource
+import com.example.core.settings.hasWallpaper
+import com.example.core.settings.isBuiltInBackground
 import com.example.core.settings.FolderVideoSort
 import com.example.core.settings.Settings
 import com.example.core.settings.SettingsStore
@@ -99,6 +103,7 @@ private enum class Cat(val title: String, val hint: String, val icon: ImageVecto
     SUBTITLES("Subtitles", "Show, background, outline", Icons.Rounded.Subtitles),
     SECURITY("Security", "App lock, secret key, fingerprint", Icons.Rounded.Lock),
     STORAGE("Storage & backup", "Clear cache and history, export, import", Icons.Rounded.Storage),
+    SUPPORT("Support the developer", "Help keep Sk Player free", Icons.Rounded.Favorite),
     ABOUT("About", "Updates and the developer", Icons.Rounded.Info),
 }
 
@@ -122,6 +127,7 @@ fun SettingsSheet(
     val scope = rememberCoroutineScope()
     var page by remember { mutableStateOf<Cat?>(null) }
     var about by remember { mutableStateOf(false) }
+    var whatsNew by remember { mutableStateOf(false) }
     var confirmCache by remember { mutableStateOf(false) }
     var confirmHistory by remember { mutableStateOf(false) }
     var update by remember { mutableStateOf<com.example.ui.about.UpdateInfo?>(null) }
@@ -139,7 +145,7 @@ fun SettingsSheet(
             }
             if (result != null) {
                 store.update { it.copy(wallpaperUri = result.first, wallpaperSeed = result.second) }
-                if (old != null && old != result.first) withContext(Dispatchers.IO) { runCatching { File(old).delete() } }
+                if (old != null && old.isNotBlank() && !old.isBuiltInBackground() && old != result.first) withContext(Dispatchers.IO) { runCatching { File(old).delete() } }
             } else toast("Could not read this photo")
         }
     }
@@ -173,7 +179,8 @@ fun SettingsSheet(
                         Cat.SUBTITLES -> SubtitlesPage(settings, store)
                         Cat.SECURITY -> SecurityPage(settings, store, activity, { pinFlow = it }, { secretOpen = true }, { needLock = true })
                         Cat.STORAGE -> StoragePage({ confirmCache = true }, { confirmHistory = true }, { export.launch("sk-player-backup.json") }, { importer.launch(arrayOf("application/json", "*/*")) })
-                        Cat.ABOUT -> AboutPage(context, { about = true }, { store.update { it.copy(tutorialDone = false) }; onDismiss() }) { info -> if (info == null) toast("Could not load update information. Check your internet connection.") else update = info }
+                        Cat.SUPPORT -> SupportPage()
+                        Cat.ABOUT -> AboutPage(context, { about = true }, { store.update { it.copy(tutorialDone = false) }; onDismiss() }, { whatsNew = true }) { info -> if (info == null) toast("Could not load update information. Check your internet connection.") else update = info }
                     }
                 }
             }
@@ -181,6 +188,7 @@ fun SettingsSheet(
     }
 
     if (about) AboutDialog { about = false }
+    if (whatsNew) com.example.ui.about.WhatsNewDialog(com.example.ui.about.Changelog.releases.take(1)) { whatsNew = false }
     update?.let { info -> UpdateDialog(info, onLater = { store.update { it.copy(dismissedUpdate = info.version) } }) { update = null } }
     if (confirmCache) ConfirmDialog("Clear Cache", "Remove cached thumbnails and temporary files?", "Clear", {
         context.imageLoader.memoryCache?.clear(); context.imageLoader.diskCache?.clear()
@@ -198,6 +206,7 @@ fun SettingsSheet(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AppearancePage(settings: Settings, store: SettingsStore, pickWallpaper: () -> Unit, pickFont: () -> Unit) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val dynamicOk = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
@@ -214,27 +223,22 @@ private fun AppearancePage(settings: Settings, store: SettingsStore, pickWallpap
         settings.colorSource == ColorSource.MATERIAL_YOU, dynamicOk,
     ) { store.update { it.copy(colorSource = ColorSource.MATERIAL_YOU) } }
     SourceRow(
-        "Wallpaper", if (settings.wallpaperUri == null) "Colours from the photo you choose as app background" else "Colours from your app background photo",
+        "Wallpaper", if (!settings.hasWallpaper) "Colours from the picture you choose as app background" else "Colours from your app background",
         settings.colorSource == ColorSource.WALLPAPER, true,
     ) {
-        if (settings.wallpaperUri == null) { pickWallpaper() }
+        if (!settings.hasWallpaper) { pickWallpaper() }
         else if (settings.wallpaperSeed == 0) {
-            // a photo chosen before this feature existed: read its colour now, once
+            // a picture whose colour was not read yet (the built-in ones, or a photo chosen before this feature existed): read it now, once
             scope.launch {
-                val seed = withContext(Dispatchers.IO) { WallpaperColor.extractSeed(settings.wallpaperUri) ?: 0 }
+                val seed = withContext(Dispatchers.IO) { WallpaperColor.extractSeed(context, settings.wallpaperUri ?: "") ?: 0 }
                 store.update { it.copy(wallpaperSeed = seed, colorSource = ColorSource.WALLPAPER) }
             }
         } else store.update { it.copy(colorSource = ColorSource.WALLPAPER) }
     }
 
-    Label("App background photo")
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilledTonalButton(pickWallpaper) { Text(if (settings.wallpaperUri == null) "Select photo" else "Change photo") }
-        if (settings.wallpaperUri != null) TextButton({
-            store.update { it.copy(wallpaperUri = null, wallpaperSeed = 0, colorSource = if (it.colorSource == ColorSource.WALLPAPER) ColorSource.DEFAULT else it.colorSource) }
-        }) { Text("Remove") }
-    }
-    if (settings.wallpaperUri != null) SliderRow("Photo dimming", "${(settings.appBgOpacity * 100).toInt()}%", settings.appBgOpacity, 0f..1f) { v -> store.update { it.copy(appBgOpacity = v) } }
+    Label("App background")
+    BackgroundPicker(settings, store) { pickWallpaper() }
+    if (settings.hasWallpaper) SliderRow("Photo dimming", "${(settings.appBgOpacity * 100).toInt()}%", settings.appBgOpacity, 0f..1f) { v -> store.update { it.copy(appBgOpacity = v) } }
 
     SliderRow("Corner radius", "${settings.cornerRadius} dp", settings.cornerRadius.toFloat(), 0f..32f) { v -> store.update { it.copy(cornerRadius = v.toInt()) } }
 
@@ -310,6 +314,17 @@ private fun PlayerPage(settings: Settings, store: SettingsStore) {
     }
     ToggleRow("Auto rotate in player", settings.autoRotate) { v -> store.update { it.copy(autoRotate = v) } }
     ToggleRow("Auto play next", settings.autoPlayNext) { v -> store.update { it.copy(autoPlayNext = v) } }
+    Label("Default quality for online videos")
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf("AUTO" to "Auto", "P1080" to "1080p", "P720" to "720p", "P480" to "480p", "P360" to "360p").forEach { (key, name) ->
+            FilterChip(settings.onlineQuality == key, { store.update { it.copy(onlineQuality = key) } }, { Text(name) })
+        }
+    }
+    Hint("Where YouTube and web videos start. Auto is 1080p (720p on phones with little memory). A lower quality uses less data. You can still change it for one video in the player. Videos on your phone always play at their own quality.")
+    ToggleRow("VLC engine as backup", settings.vlcFallback) { v -> store.update { it.copy(vlcFallback = v) } }
+    Hint("When a video cannot be played (a format or codec the normal player does not know), it is opened in the VLC engine, the engine of VLC player. You can also start it yourself: player > More > Play with VLC engine.")
+    ToggleRow("Software decoding", settings.softwareDecoding) { v -> store.update { it.copy(softwareDecoding = v) } }
+    Hint("Off: the phone's hardware decodes, and the software decoder (FFmpeg) takes over when the hardware cannot play a video or its sound. On: software first. Try it when a video is green, black, stutters or has no sound. Applies from the next video.")
     ToggleRow("Status bar in player", settings.playerStatusBar) { v -> store.update { it.copy(playerStatusBar = v) } }
     Hint("Keeps the transparent status bar (time, battery) visible over the video.")
     Label("Controls")
@@ -356,12 +371,13 @@ private fun StoragePage(clearCache: () -> Unit, clearHistory: () -> Unit, export
 }
 
 @Composable
-private fun AboutPage(context: Context, openAbout: () -> Unit, showTutorial: () -> Unit, onUpdate: (com.example.ui.about.UpdateInfo?) -> Unit) {
+private fun AboutPage(context: Context, openAbout: () -> Unit, showTutorial: () -> Unit, showWhatsNew: () -> Unit, onUpdate: (com.example.ui.about.UpdateInfo?) -> Unit) {
     val scope = rememberCoroutineScope()
     var checking by remember { mutableStateOf(false) }
     ActionLine(Icons.Rounded.SystemUpdate, if (checking) "Checking for updates..." else "Check for updates  (v${currentVersion(context)})") {
         if (!checking) scope.launch { checking = true; onUpdate(fetchLatestRelease(context)); checking = false }
     }
+    ActionLine(Icons.Rounded.NewReleases, "What's new in this version", showWhatsNew)
     ActionLine(Icons.Rounded.Info, "Show the tutorial again", showTutorial)
     Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(onClick = openAbout).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
         DeveloperAvatar(28.dp)

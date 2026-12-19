@@ -25,6 +25,7 @@ import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.VideoSize
 import androidx.media3.ui.AspectRatioFrameLayout
+import com.example.BackgroundAudioService
 import com.example.core.PlayItem
 import com.example.core.settings.SettingsStore
 import com.example.core.youtube.YoutubeResolver
@@ -32,6 +33,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -56,7 +58,7 @@ class PlayerSession(
     scope: CoroutineScope,
 ) {
     private val appContext: Context = activity.applicationContext
-    val engine = PlayerEngine(appContext)
+    val engine = PlayerEngine(appContext, settings.current.softwareDecoding)
     val player get() = engine.player
     val fx = AudioFx()
     private val audio = appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -80,6 +82,13 @@ class PlayerSession(
     var hud by mutableStateOf<Hud?>(null); private set
     var inPip by mutableStateOf(false)
 
+    // background audio (see enterBackgroundAudio)
+    var inBackgroundAudio by mutableStateOf(false); private set
+    /** Which video the queue is on (and where to start it). Set by the player screen; read only while the app is off screen. */
+    var currentFlow: Flow<Pair<PlayItem, Long>?>? = null
+    private var bgJob: Job? = null
+    private var backgroundLoadedId: String? = null
+
     private var _speed by mutableFloatStateOf(1f)
     val speed get() = _speed
     private var _resizeMode by mutableIntStateOf(settings.current.resizeMode)
@@ -88,7 +97,8 @@ class PlayerSession(
     var volume by mutableFloatStateOf(0f); private set         // 0f..2f, above 1f is boosted
     var holdSpeedActive by mutableStateOf(false); private set
 
-    private var _quality by mutableStateOf(VideoQuality.AUTO)
+    // the quality that online videos start with (Settings > Player > Default online quality); the Quality panel changes it for this video
+    private var _quality by mutableStateOf(runCatching { VideoQuality.valueOf(settings.current.onlineQuality) }.getOrDefault(VideoQuality.AUTO))
     val quality get() = _quality
     private var _codec by mutableStateOf(VideoCodec.H264)
     val codec get() = _codec
@@ -99,6 +109,8 @@ class PlayerSession(
 
     // subtitles: only a later delay is possible because cues arrive live at their presentation time
     var subtitleDelayMs by mutableLongStateOf(0L); private set
+    /** Audio sync of this video in milliseconds: positive = the sound plays later, negative = earlier. Starts at 0 for every video. */
+    var audioDelayMs by mutableIntStateOf(0); private set
     var subtitleOffsetPx by mutableFloatStateOf(0f); private set
     var cues by mutableStateOf<CueGroup?>(null); private set
     /** File name of the subtitle the user added to this video, or null. */
@@ -110,6 +122,8 @@ class PlayerSession(
     var subSearching by mutableStateOf(false); private set
     var subDownloading by mutableStateOf<String?>(null); private set
     var subStatus by mutableStateOf<String?>(null); private set
+    /** The episode the last search was for (null for a movie). The panel highlights the results that fit it. */
+    var subTarget by mutableStateOf<EpisodeInfo?>(null); private set
     /** Searches left today with the built-in free key (only matters while the person has no key of their own). */
     var subFreeLeft by mutableIntStateOf(OnlineSubtitles.freeLeft(appContext)); private set
     fun refreshSubQuota() { subFreeLeft = OnlineSubtitles.freeLeft(appContext) }
@@ -148,15 +162,31 @@ class PlayerSession(
     var queueIndex by mutableIntStateOf(-1)
     var onPlayAtCallback: ((Int) -> Unit)? = null
     var isFavorite by mutableStateOf(false)
-    var onToggleFavoriteCallback: (() -> Unit)? = null
+    /** Called with the video as the player knows it (real title and length for a YouTube video) so a favourite can keep its name. */
+    /** Asks the app to play the current video in the VLC engine from the given position. */
+    var onUseVlcCallback: ((Long) -> Unit)? = null
+    /** The VLC engine can try this video: a file on the phone or a web video (not YouTube, which has its own reader). */
+    val canUseVlc: Boolean get() = item?.let { it.uri.isNotBlank() && yt == null && !YoutubeResolver.isYoutubeUrl(it.uri) && !it.isLive } == true && onUseVlcCallback != null
+    fun switchToVlc() { onUseVlcCallback?.invoke(player.currentPosition.coerceAtLeast(0L)) }
+
+    var onToggleFavoriteCallback: ((PlayItem, Long) -> Unit)? = null
+    /** True once the current video really played. A link that never started (or failed) is not put in history. */
+    private var playedOnce = false
     var onPreviousCallback: (() -> Unit)? = null
     var onNextCallback: (() -> Unit)? = null
+    // YouTube: related videos for a single video, and playlists / mixes opened from a link (filled by the player screen)
+    var onYoutubeRelatedCallback: ((String, List<YoutubeResolver.YtItem>) -> Unit)? = null
+    var onYoutubePlaylistCallback: ((String, List<YoutubeResolver.YtItem>, Int) -> Unit)? = null
+    var onQueueAppendCallback: ((String, List<YoutubeResolver.YtItem>) -> Unit)? = null
+    /** True when the queue is YouTube's related videos (the Queue panel says so). */
+    var queueIsRelated by mutableStateOf(false)
+    private var playlistJob: Job? = null
     var hasPrevious by mutableStateOf(false)
     var hasNext by mutableStateOf(false)
     private val coroutineScope = scope
 
     private val listener = object : Player.Listener {
-        override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing; PlayerNotifications.update(this@PlayerSession); PipHelper.update(this@PlayerSession) }
+        override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing; if (playing) playedOnce = true; PlayerNotifications.update(this@PlayerSession); PipHelper.update(this@PlayerSession); syncBackgroundService() }
         override fun onPlaybackStateChanged(state: Int) {
             isBuffering = state == Player.STATE_BUFFERING
             if (state == Player.STATE_READY) durationMs = player.duration.coerceAtLeast(0L)
@@ -200,6 +230,7 @@ class PlayerSession(
     fun load(newItem: PlayItem, startMs: Long) {
         if (sleepAtEnd && item?.id != newItem.id) cancelSleep()   // "end of this video" only belongs to that video
         item = newItem
+        playedOnce = false
         scrubPreview?.release()
         scrubPreview = ScrubPreview(appContext, newItem.uri, coroutineScope)
         orientationAppliedFor = null
@@ -207,16 +238,29 @@ class PlayerSession(
         cues = null
         ytJob?.cancel(); yt = null; ytStage = 0; formatRetry = 0
         videoInfo = null
+        audioDelayMs = 0; engine.audioSync.offsetUs = 0L   // audio sync is for one video
         val isYt = YoutubeResolver.isYoutubeUrl(newItem.uri)
         // a file on this phone always plays at its own (original) quality: no height limit is carried over from a stream
         if (isLocalItem(newItem)) { _quality = VideoQuality.AUTO; engine.applyQuality(VideoQuality.AUTO, _codec, settings.current.subtitlesOn) }
+        else engine.applyQuality(_quality, _codec, settings.current.subtitlesOn)   // web streams (HLS / DASH) start at the default quality too
         customSubName = if (isYt) null else CustomSubtitles.nameFor(appContext, newItem.uri)
         pendingCustomSubSelect = customSubName != null
-        if (isYt) resolveYoutube(newItem, startMs)
+        if (isYt && YoutubeResolver.isPlaylistLink(newItem.uri)) resolveYoutubePlaylist(newItem, startMs)
+        else if (isYt) resolveYoutube(newItem, startMs)
         else engine.open(newItem, startMs, subtitle = CustomSubtitles.forVideo(appContext, newItem.uri))
         if (startMs > 5_000) showHud("Resumed from ${com.example.core.formatDuration(startMs)}")
         if (speed != 1f) player.setPlaybackSpeed(speed)
         PlayerNotifications.update(this)
+    }
+
+    /**
+     * The player screen asks for a video when its item changes. When the video was already started by the background-audio
+     * loop (the app was off screen while the playlist moved on), the screen must not start it a second time.
+     */
+    fun loadFromScreen(newItem: PlayItem, startMs: Long) {
+        if (newItem.id == backgroundLoadedId) { backgroundLoadedId = null; return }
+        backgroundLoadedId = null
+        load(newItem, startMs)
     }
 
     fun retry() { item?.let { load(it, positionMs) } }
@@ -238,8 +282,46 @@ class PlayerSession(
                     durationMs = r.durationMs
                     PlayerNotifications.update(this@PlayerSession)
                     playYoutube(startMs)
+                    // YouTube's "up next" videos go into the queue (only when this video was opened on its own)
+                    if (r.related.isNotEmpty()) onYoutubeRelatedCallback?.invoke(page.id, r.related)
                 }
                 .onFailure { isBuffering = false; error = YoutubeResolver.explain(it) }
+        }
+    }
+
+    /** More playlist pages are read in the background after the first video has started, never more than this. */
+    private val extraPlaylistPages = 2
+
+    /**
+     * A playlist or mix link: the list becomes the queue and its first video (or the one named in the link) plays.
+     * The queue is filled by the view model; the player screen then loads the video like any other.
+     */
+    private fun resolveYoutubePlaylist(page: PlayItem, startMs: Long) {
+        player.stop()
+        isBuffering = true
+        ytJob = coroutineScope.launch {
+            YoutubeResolver.resolvePlaylist(page.uri)
+                .onSuccess { r ->
+                    val first = r.items[r.startIndex]
+                    onYoutubePlaylistCallback?.invoke(page.id, r.items, r.startIndex)
+                    val anchor = "y" + (YoutubeResolver.videoId(first.url) ?: first.url)
+                    playlistJob?.cancel()
+                    playlistJob = coroutineScope.launch {
+                        var next = r.nextPage
+                        var pages = 0
+                        while (next != null && pages < extraPlaylistPages) {
+                            val more = YoutubeResolver.morePlaylistItems(page.uri, next).getOrNull() ?: break
+                            onQueueAppendCallback?.invoke(anchor, more.first)
+                            next = more.second; pages++
+                        }
+                    }
+                }
+                .onFailure {
+                    // a list that cannot be read (private, "watch later"): a link with a video in it still plays that video
+                    val id = YoutubeResolver.videoId(page.uri)
+                    if (id != null) resolveYoutube(page.copy(uri = YoutubeResolver.watchUrl(id)), startMs)
+                    else { isBuffering = false; error = YoutubeResolver.explain(it) }
+                }
         }
     }
 
@@ -282,6 +364,14 @@ class PlayerSession(
             }
         }
         val local = isLocalItem(item)
+        // a video this engine cannot read or decode: the VLC engine plays most of them (the setting "VLC engine as backup", on by default)
+        val cannotPlay = when (e.errorCode) {
+            PlaybackException.ERROR_CODE_DECODER_INIT_FAILED, PlaybackException.ERROR_CODE_DECODING_FAILED,
+            PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED, PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES -> true
+            PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED, PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED -> local
+            else -> false
+        }
+        if (cannotPlay && canUseVlc && settings.current.vlcFallback) { switchToVlc(); return }
         // a link without a file extension may be a live-stream playlist: try HLS, then DASH (never for files on the phone)
         val notRecognised = e.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED
         if (!local && yt == null && notRecognised && formatRetry < 2) {
@@ -323,7 +413,8 @@ class PlayerSession(
         PlaybackException.ERROR_CODE_DECODING_FAILED,
         PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES,
         PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED ->
-            "This phone cannot decode this video (its codec or resolution is not supported)."
+            "This phone cannot decode this video (its codec or resolution is not supported)." +
+                if (settings.current.softwareDecoding) "" else " Try Settings > Player > Software decoding."
         else -> "This video could not be played (${e.errorCodeName})."
     }
 
@@ -639,10 +730,26 @@ class PlayerSession(
             return
         }
         subSearching = true; subStatus = "Searching…"; subResults = emptyList()
+        // the typed name has no episode but the video's file name does (Show - 05.mkv): the video's episode is used
+        val typed = EpisodeParser.parse(query)
+        val fromVideo = if (!typed.isEpisode) EpisodeParser.parse(item?.title.orEmpty()).takeIf { it.isEpisode } else null
+        val effective = if (fromVideo != null) query.trim() + " " + fromVideo.tag else query
+        val target = EpisodeParser.parse(effective).takeIf { it.isEpisode }
+        subTarget = target
         settings.update { it.copy(subtitleSearchLang = lang) }
         coroutineScope.launch {
-            OnlineSubtitles.search(appContext, own, query, lang)
-                .onSuccess { subResults = it; subStatus = "${it.size} found. Tap one to use it." }
+            OnlineSubtitles.search(appContext, own, effective, lang)
+                .onSuccess { list ->
+                    subResults = list
+                    val exact = list.count { it.match == OnlineSubtitles.Match.EXACT }
+                    val pack = list.count { it.match == OnlineSubtitles.Match.PACK }
+                    subStatus = when {
+                        target == null -> "${list.size} found. Tap one to use it."
+                        exact > 0 -> "Episode ${target.episode} found ($exact). It is highlighted below. Tap it to use it."
+                        pack > 0 -> "No single file for episode ${target.episode}, but a season pack has it (highlighted). Its episode is picked for you."
+                        else -> "${list.size} found, none marked as episode ${target.episode}. Check the list, or search the web (hold the search button)."
+                    }
+                }
                 .onFailure { subStatus = it.message ?: "Search failed." }
             refreshSubQuota()
             subSearching = false
@@ -655,7 +762,7 @@ class PlayerSession(
         if (subDownloading != null) return
         subDownloading = result.downloadUrl; subStatus = "Downloading…"
         coroutineScope.launch {
-            OnlineSubtitles.download(result, lang)
+            OnlineSubtitles.download(result, lang, subTarget)
                 .onSuccess { (fileName, bytes) ->
                     val saved = withContext(Dispatchers.IO) { CustomSubtitles.saveBytes(appContext, cur.uri, fileName, bytes) }
                     if (saved == null) subStatus = "Could not save this subtitle."
@@ -683,6 +790,13 @@ class PlayerSession(
         cues = null; ended = false
         engine.open(cur, pos, subtitle = CustomSubtitles.forVideo(appContext, cur.uri))
         player.playWhenReady = wasPlaying
+    }
+
+    fun adjustAudioDelay(stepMs: Int) = setAudioDelay(audioDelayMs + stepMs)
+    fun setAudioDelay(ms: Int) {
+        audioDelayMs = ms.coerceIn(-5_000, 5_000)
+        engine.audioSync.offsetUs = audioDelayMs * 1000L
+        showHud("Audio sync: ${if (audioDelayMs > 0) "+" else ""}$audioDelayMs ms")
     }
 
     fun adjustSubtitleDelay(stepMs: Long) { subtitleDelayMs = (subtitleDelayMs + stepMs).coerceIn(0L, 10_000L) }
@@ -718,6 +832,51 @@ class PlayerSession(
         }
     }
 
+    // ---- play as audio in background ----
+    /**
+     * With "Play as audio in background" on, leaving the app (home, recents, screen off) does not pause. The picture is switched
+     * off (nothing is decoded or downloaded for it) and only the sound plays, with the media notification as controls.
+     */
+    fun enterBackgroundAudio() {
+        if (inBackgroundAudio) return
+        inBackgroundAudio = true
+        engine.setVideoEnabled(false)
+        engine.setWakeLock(true, network = !isLocalItem(item))
+        BackgroundAudioService.start(appContext)
+        PlayerNotifications.update(this)
+        // While the app is off screen the player screen is not redrawn, so it cannot start the next video of the list.
+        // This loop does it: it watches which video the queue moved to (auto play next, notification Next / Previous).
+        bgJob?.cancel()
+        bgJob = coroutineScope.launch {
+            currentFlow?.collect { p ->
+                val (next, start) = p ?: return@collect
+                if (next.id != item?.id) { backgroundLoadedId = next.id; load(next, start) }
+            }
+        }
+    }
+
+    fun exitBackgroundAudio() {
+        if (!inBackgroundAudio) return
+        inBackgroundAudio = false
+        bgJob?.cancel(); bgJob = null
+        engine.setVideoEnabled(true)
+        engine.setWakeLock(false, false)
+        PlayerNotifications.update(this)
+    }
+
+    /** The switch in the Tracks panel. */
+    fun setBackgroundAudio(on: Boolean) {
+        settings.update { it.copy(backgroundAudio = on) }
+        syncBackgroundService()
+        showHud(if (on) "Background audio: On" else "Background audio: Off")
+    }
+
+    /** The service that keeps the app alive exists only while the switch is on and the video plays (started while the app is on screen). */
+    private fun syncBackgroundService() {
+        if (settings.current.backgroundAudio) { if (isPlaying) BackgroundAudioService.start(appContext) }
+        else BackgroundAudioService.stop(appContext)
+    }
+
     // ---- hud ----
     fun showHud(text: String) { hud = Hud(text) }
     fun clearHud() { hud = null }
@@ -727,11 +886,15 @@ class PlayerSession(
     // ---- close ----
     fun saveProgress(save: (PlayItem, Long, Long) -> Unit) {
         val it = item ?: return
+        if (!playedOnce && it.uri.startsWith("http", ignoreCase = true)) return   // an online video that never started is not history
         save(it, player.currentPosition, player.duration.coerceAtLeast(0L))
     }
 
     fun release() {
         ytJob?.cancel()
+        playlistJob?.cancel()
+        bgJob?.cancel()
+        BackgroundAudioService.stop(appContext)
         sleepJob?.cancel()
         watchOutputs(false)
         main.removeCallbacksAndMessages(null)

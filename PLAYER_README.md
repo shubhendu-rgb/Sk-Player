@@ -64,3 +64,28 @@ Source: `app/src/main/java/com/example/player/`
 - **Audio output**: Tracks panel > "Audio output". Lists the phone speaker, wired headset and Bluetooth devices that are connected now (the list updates when you plug or unplug). "Automatic" lets the phone decide. Some phones refuse to send sound to the speaker while a Bluetooth device is connected; that is up to the phone.
 - **Find subtitles online**: Subtitles panel > "Find subtitles online". It uses SubDL (subdl.com). One-time setup: create a free account there, copy the API key (subdl.com/panel/api) and paste it in the panel. The title is filled in from the file name (add S01E02 for episodes). Tap a result and it is downloaded, converted to UTF-8 and attached to the video. The key is not included in backups. "Search on the web" opens a browser search, and "Add subtitle file" still takes a file you downloaded yourself.
 - **Three dot menu** now holds the player settings too: auto play next, repeat, rotate to fit video, hold to speed up (and its speed), status bar in player, player design, seek bar design, controls shade, button opacity, plus quick buttons to every panel.
+
+
+## Formats, Decoders and Seeking (9.5)
+
+- **Software decoders**: FFmpeg decoders (NextLib) are built in behind the phone's hardware decoders. When the hardware cannot play a video or its sound
+  (AC3 / EAC3 / DTS / TrueHD, HEVC or VP9 on a weak phone) the software decoder takes over by itself. *Settings > Player > Software decoding* tries the
+  software decoder first, like MX Player's SW. APK size grows because of the native libraries (arm64-v8a and armeabi-v7a only).
+- **Containers**: MP4, MKV, WebM, AVI, FLV, MPEG-TS/PS, Ogg, WAV and the audio formats. WMV/ASF and RealMedia are not supported.
+- **MKV / WebM without a seek index** (typical for files saved from a browser): Media3 plays them but cannot seek, so every jump restarted at 0:00.
+  `MatroskaScanner` + `SeekableMatroskaExtractor` (`player/SkExtractors.kt`) read such a file themselves, find its duration and jump by looking at cluster
+  time stamps, like FFmpeg does. Only for files on the phone (not web links); files that already have a seek index are not touched.
+
+
+## VLC Engine, Audio Sync and Online Quality (9.6)
+
+- **VLC engine (libVLC 3.7)**: `player/vlc/VlcEngine.kt` + `VlcPlayerScreen.kt`. It is a separate screen with its own simple controls (play/pause, 10 s, previous/next, seek bar,
+  double tap, a Tracks panel with audio, subtitles, speed, picture shape and audio sync). The normal player (Media3) is not touched. It starts by itself when Media3
+  cannot read or decode a local file or web video (*Settings > Player > VLC engine as backup*), or from *player > More > Play with VLC engine*. YouTube links never go
+  there (they have their own reader). Not in the VLC screen: Picture-in-Picture, background audio, notification, queue panel, favourites, filters.
+  APK size: libVLC adds about 20 MB per CPU type (arm64 and armv7 are kept).
+- **Audio sync** (Tracks): `AudioSyncRenderer` shifts the clock of the audio renderer, so the picture moves against the sound. Per video, reset for the next one. The
+  seek bar and subtitles follow the picture clock, so they are off by the same amount.
+- **Default online quality**: `Settings.onlineQuality` (Auto / 1080p / 720p / 480p / 360p) is the starting quality of YouTube and web streams.
+- **Backgrounds**: built-in pictures live in `app/src/main/assets/backgrounds/`; add a file there and an entry in `BuiltInBackgrounds` (`ui/settings/BackgroundPicker.kt`).
+- **Support page**: `ui/settings/SupportPage.kt` draws the QR (ZXing core) from the UPI link in the colours of the theme.

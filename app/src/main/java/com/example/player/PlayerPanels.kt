@@ -1,6 +1,9 @@
 package com.example.player
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.automirrored.rounded.Send
@@ -36,6 +39,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import com.example.core.settings.SeekStyle
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredWidth
@@ -199,7 +203,12 @@ fun QueuePanel(s: PlayerSession, settings: Settings, d: DesignSpec, onClose: () 
     ToggleRow("Auto play next", settings.autoPlayNext, d) { s.toggleAutoPlay() }
     RepeatRow(s, settings, d)
     Text(
-        if (s.queue.size > 1) "${s.queueIndex + 1} of ${s.queue.size}" else "Only this video is in the list.",
+        when {
+            s.queueIsRelated && s.queue.size > 1 -> "Related videos from YouTube · ${s.queueIndex + 1} of ${s.queue.size}"
+            s.queueIsRelated -> "Looking for related videos…"
+            s.queue.size > 1 -> "${s.queueIndex + 1} of ${s.queue.size}"
+            else -> "Only this video is in the list."
+        },
         color = d.onPanel.copy(alpha = 0.7f), fontSize = 12.sp, modifier = Modifier.padding(vertical = 8.dp),
     )
     // a long folder can hold hundreds of videos: only the rows on screen are built
@@ -297,7 +306,7 @@ fun EffectsPanel(s: PlayerSession, settings: Settings, store: SettingsStore, d: 
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun TracksPanel(s: PlayerSession, d: DesignSpec, onClose: () -> Unit) = PanelFrame("Tracks", d, onClose) {
+fun TracksPanel(s: PlayerSession, settings: Settings, d: DesignSpec, onClose: () -> Unit) = PanelFrame("Tracks", d, onClose) {
     Section("Select Audio Language", d) {
         if (s.audioTracks.isEmpty()) Text("No embedded tracks found", color = d.onPanel.copy(alpha = 0.7f))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -313,6 +322,33 @@ fun TracksPanel(s: PlayerSession, d: DesignSpec, onClose: () -> Unit) = PanelFra
         Text(
             "Choose where the sound plays: the phone speaker, a wired headset or a Bluetooth device that is connected now.",
             color = d.onPanel.copy(alpha = 0.7f), fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp),
+        )
+    }
+    Section("Audio sync", d) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { s.adjustAudioDelay(-100) }) { Icon(Icons.Rounded.Remove, "Sound earlier", tint = d.onPanel) }
+            Text(
+                if (s.audioDelayMs == 0) "In sync" else "${if (s.audioDelayMs > 0) "+" else ""}${s.audioDelayMs} ms",
+                color = d.onPanel, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+            IconButton(onClick = { s.adjustAudioDelay(100) }) { Icon(Icons.Rounded.Add, "Sound later", tint = d.onPanel) }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Chip("-10 ms", false, d) { s.adjustAudioDelay(-10) }
+            Chip("Reset", s.audioDelayMs == 0, d) { s.setAudioDelay(0) }
+            Chip("+10 ms", false, d) { s.adjustAudioDelay(10) }
+        }
+        Text(
+            "Sound before the picture? Press + (the sound plays later). Sound after the picture? Press - (earlier). Only for this video.",
+            color = d.onPanel.copy(alpha = 0.7f), fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp),
+        )
+    }
+    Section("Background play", d) {
+        ToggleRow("Play as audio in background", settings.backgroundAudio, d) { s.setBackgroundAudio(it) }
+        Text(
+            "When you leave the app or turn the screen off, the video goes on as sound only. The picture is switched off, so it uses less battery and data. " +
+                "Open the app again and the video is back. Pause, Next and Previous are in the notification (allow notifications for the buttons).",
+            color = d.onPanel.copy(alpha = 0.7f), fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp),
         )
     }
     Section("Subtitle Track", d) {
@@ -471,7 +507,7 @@ private fun RoundButton(d: DesignSpec, active: Boolean = true, onClick: () -> Un
     ) { content() }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun OnlineSubtitlesSection(s: PlayerSession, settings: Settings, store: SettingsStore, d: DesignSpec) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -501,7 +537,7 @@ private fun OnlineSubtitlesSection(s: PlayerSession, settings: Settings, store: 
     Section("Find subtitles online", d) {
         Column(Modifier.fillMaxWidth().animateContentSize()) {
             // the search bar: the video's name, with the search button at its end. Press and hold the button to search the web.
-            PillBar(query, { query = it }, "Movie or show name (add S01E02 for episodes)", d, ImeAction.Search, search) {
+            PillBar(query, { query = it }, "Movie or show name (add S01E02 or E05 for episodes)", d, ImeAction.Search, search) {
                 RoundButton(d, onClick = { search() }, onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); webSearch() }) {
                     if (s.subSearching) CircularProgressIndicator(Modifier.size(20.dp), color = Color.Black, strokeWidth = 2.dp)
                     else Icon(Icons.Rounded.Search, "Search (hold to search the web)", tint = Color.Black)
@@ -528,12 +564,33 @@ private fun OnlineSubtitlesSection(s: PlayerSession, settings: Settings, store: 
             }
 
             s.subStatus?.let { Text(it, color = d.onPanel.copy(alpha = 0.8f), fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)) }
-            s.subResults.forEach { r ->
+
+            // An episode search: the results that fit the video are highlighted, and the list scrolls to the first one by itself.
+            val exactAt = s.subResults.indexOfFirst { it.match == OnlineSubtitles.Match.EXACT }
+            val focusAt = if (exactAt >= 0) exactAt else s.subResults.indexOfFirst { it.match == OnlineSubtitles.Match.PACK }
+            val focus = remember { BringIntoViewRequester() }
+            val scope = androidx.compose.runtime.rememberCoroutineScope()
+            LaunchedEffect(s.subResults) { if (focusAt >= 0) { delay(300); runCatching { focus.bringIntoView() } } }
+            if (focusAt >= 0 && s.subResults.size > 4) Row(Modifier.padding(top = 6.dp)) {
+                Chip("Jump to episode ${s.subTarget?.episode ?: ""}".trim(), false, d) { scope.launch { runCatching { focus.bringIntoView() } } }
+            }
+            s.subResults.forEachIndexed { i, r ->
                 val busy = s.subDownloading == r.downloadUrl
+                val exact = r.match == OnlineSubtitles.Match.EXACT
+                val pack = r.match == OnlineSubtitles.Match.PACK
+                val shape = MaterialTheme.shapes.small
                 Column(
-                    Modifier.fillMaxWidth().padding(top = 6.dp).clip(MaterialTheme.shapes.small).background(d.onPanel.copy(alpha = 0.08f))
+                    Modifier.fillMaxWidth().padding(top = 6.dp)
+                        .then(if (i == focusAt) Modifier.bringIntoViewRequester(focus) else Modifier)
+                        .clip(shape)
+                        .background(when { exact -> d.accent.copy(alpha = 0.30f); pack -> d.accent.copy(alpha = 0.16f); else -> d.onPanel.copy(alpha = 0.08f) })
+                        .then(if (exact) Modifier.border(1.5.dp, d.accent, shape) else Modifier)
                         .clickable { s.downloadOnlineSubtitle(r, lang) }.padding(horizontal = 12.dp, vertical = 8.dp)
                 ) {
+                    if (r.label.isNotBlank() || exact) Text(
+                        (if (exact) "✓ " else "") + r.label.ifBlank { "Episode ${s.subTarget?.episode ?: ""}".trim() } + (if (exact) " · matches your video" else if (pack) " · has your episode" else ""),
+                        color = if (exact || pack) d.accent else d.onPanel.copy(alpha = 0.7f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                    )
                     Text(r.title, color = d.onPanel, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(
                         if (busy) "Downloading…" else listOf(r.language, r.author).filter { it.isNotBlank() }.joinToString(" · "),
@@ -602,6 +659,7 @@ fun MorePanel(s: PlayerSession, settings: Settings, store: SettingsStore, d: Des
             Chip("Quality & Codec", false, d) { s.panel = Panel.QUALITY }
             Chip("Queue", false, d) { s.panel = Panel.QUEUE }
             Chip(if (s.sleepEndAtMs > 0L || s.sleepAtEnd) "Sleep timer (on)" else "Sleep timer", s.sleepEndAtMs > 0L || s.sleepAtEnd, d) { s.panel = Panel.SLEEP }
+            if (s.canUseVlc) Chip("Play with VLC engine", false, d) { onClose(); s.switchToVlc() }
             Chip("Share", false, d) { onClose(); onShare() }
         }
     }

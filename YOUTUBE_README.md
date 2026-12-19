@@ -12,6 +12,30 @@ Supports `youtube.com`, `youtu.be`, `m.youtube.com`, Shorts, and live stream lin
 - Live streams play over **HLS**. Videos watched for over a minute appear in **Watch History** (and videos longer than 5 minutes resume where you left off).
 - Streaming only — nothing is downloaded to disk.
 
+## Related Videos, Playlists and Sharing
+
+- **Related videos**: play a single YouTube link and the **Queue** shows YouTube's related videos (up to 25). Next / auto play next goes to the first one;
+  tapping a related video plays it and adds its own related videos after it. Previous goes back to what you watched.
+- **Playlists and mixes**: a `playlist?list=...` link plays its first video and lists the rest in the Queue (the first page at once, two more pages in the
+  background). A `watch?v=ID&list=...` link starts at that video inside the list. Mix links (`list=RD...`) work the same way.
+  Private lists and "Watch later" cannot be read; if the link holds a video, that video plays on its own.
+- **Share from YouTube**: in the YouTube app tap **Share > Sk Player** and the video (or list) plays straight away. Closing the player goes back to YouTube.
+  YouTube links tapped in other apps also offer Sk Player under "Open with".
+
+## Play as Audio in Background
+
+Player > **Tracks** > *Play as audio in background*. With it on, leaving the app or turning the screen off keeps the sound going: the picture is switched off
+(nothing is decoded or downloaded for it), a media notification has Previous / Pause / Next, and the video is back when you return.
+It needs notifications allowed for the buttons. It uses a small media-playback foreground service that only runs while this switch is on and a video plays.
+Swiping the app away from recents stops it.
+
+## History and Favourites for Online Videos
+
+- **History** lists every online video or stream that really started playing: YouTube videos, web video links and live channels. A live channel shows as
+  "Online stream" and plays as live again from history. One YouTube video is one history entry, whichever link it was opened with (youtu.be, m.youtube.com, watch?v=).
+- **Favourites**: the heart in the player works for YouTube and web videos. They sit in the Favourites folder under the **Online** tab, next to **On this phone**.
+  Tap one to play (the list is the queue), tap the heart to remove it. Live channels cannot be favourites; save them in Folders > Network.
+
 ## Updating the Extractor
 
 v0.27.1 is the newest release at the time of writing, so first try Retry; a newer tag only helps once one is published.

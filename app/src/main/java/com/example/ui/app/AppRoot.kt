@@ -174,7 +174,19 @@ fun AppRoot(activity: FragmentActivity, graph: AppGraph, externalItem: PlayItem?
         val current = pb.current
         if (current != null) {
             // The library screens are removed from composition while a video plays, so nothing behind it works.
-            PlayerScreen(
+            val closePlayer = {
+                val fromOutside = externalId != null && current.id == externalId
+                playback.stop()
+                if (fromOutside) { externalId = null; activity.finish() }
+            }
+            if (pb.useVlc) androidx.compose.runtime.key(current.id) {
+                com.example.player.vlc.VlcPlayerScreen(
+                    item = current, startMs = pb.startPositionMs, hasPrevious = pb.hasPrevious, hasNext = pb.hasNext,
+                    onPrevious = playback::previous, onNext = playback::next,
+                    onEnded = { playback.onEnded(graph.settings.current.autoPlayNext) },
+                    onProgress = playback::saveProgress, onClose = closePlayer,
+                )
+            } else PlayerScreen(
                 item = current, startMs = pb.startPositionMs, hasPrevious = pb.hasPrevious, hasNext = pb.hasNext,
                 settingsStore = graph.settings,
                 onPrevious = playback::previous, onNext = playback::next,
@@ -186,8 +198,17 @@ fun AppRoot(activity: FragmentActivity, graph: AppGraph, externalItem: PlayItem?
                     if (fromOutside) { externalId = null; activity.finish() }
                 },
                 queue = pb.queue, queueIndex = pb.index, onPlayAt = playback::playAt,
-                isFavorite = current.uri in favs && !current.isLive,
-                onToggleFavorite = { if (!current.isLive) playback.setFavorite(current.uri, current.uri !in favs) },
+                isFavorite = playback.favoriteKey(current.uri) in favs && !current.isLive,
+                onToggleFavorite = { v, durationMs ->
+                    // the video as the player knows it: a YouTube link has its real title only after it was read
+                    if (!v.isLive) playback.setFavorite(v.uri, playback.favoriteKey(v.uri) !in favs, v.title, durationMs)
+                },
+                queueIsRelated = pb.relatedQueue,
+                onYoutubeRelated = playback::onYoutubeRelated,
+                onYoutubePlaylist = playback::onYoutubePlaylist,
+                onQueueAppend = playback::appendToQueue,
+                currentFlow = playback.currentWithStart,
+                onUseVlc = playback::switchToVlc,
             )
         } else {
             holder.SaveableStateProvider("main") { MainScreen(activity, graph, vmf, playback) }
@@ -352,8 +373,10 @@ private fun MainScreen(activity: FragmentActivity, graph: AppGraph, vmf: VmFacto
         HiddenScreen(hiddenVm, settings, onPlay = { playback.play(it, listOf(it), resume = false) }, onClose = { showHidden = false })
     }
     if (showHistory) HistoryScreen(lib, settings, onPlay = { r ->
-        val i = PlayItem("r${r.uri}", r.title, r.uri, r.durationMs)
-        playback.play(i, listOf(i), resume = true)
+        // a stream from history is a live channel again (no seek bar, no resume); a YouTube video or a video file is not
+        val live = r.uri.startsWith("http", true) && !YoutubeResolver.isYoutubeUrl(r.uri) && r.durationMs <= 0 && com.example.core.network.ChannelUrls.isLive(r.uri)
+        val i = PlayItem("r${r.uri}", r.title, r.uri, r.durationMs, isLive = live)
+        playback.play(i, listOf(i), resume = !live)
     }, onClose = { showHistory = false })
     if (!tutorialOn && !settings.hiddenHintSeen && tab == Tab.LOCAL) GlassAlertDialog(
         onDismissRequest = {}, title = { Text("Hidden videos") },
@@ -380,7 +403,12 @@ private fun MainScreen(activity: FragmentActivity, graph: AppGraph, vmf: VmFacto
         }
     }) { playlists.cancelLink(); streamDialog = false; streamError = null }
     if (!tutorialOn) update?.let { info -> UpdateDialog(info, onLater = { store.update { it.copy(dismissedUpdate = info.version) } }) { update = null } }
-    if (tutorialOn) TutorialOverlay(perms, requestRuntime, onFinish = { store.update { it.copy(tutorialDone = true, hiddenHintSeen = true) } })
+    // After an update: what changed (once). A fresh install sees the tutorial instead and starts as "already seen".
+    val versionCode = remember { com.example.ui.about.currentVersionCode(activity) }
+    val newReleases = remember(settings.lastSeenVersion, versionCode) { com.example.ui.about.Changelog.since(settings.lastSeenVersion, versionCode) }
+    if (!tutorialOn && update == null && newReleases.isNotEmpty())
+        com.example.ui.about.WhatsNewDialog(newReleases) { store.update { it.copy(lastSeenVersion = versionCode) } }
+    if (tutorialOn) TutorialOverlay(perms, requestRuntime, onFinish = { store.update { it.copy(tutorialDone = true, hiddenHintSeen = true, lastSeenVersion = versionCode) } })
 }
 
 /** What the toolbar shows while a folder is open. */

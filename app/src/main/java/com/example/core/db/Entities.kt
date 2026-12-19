@@ -117,7 +117,13 @@ data class PlayedVideo(@PrimaryKey val uri: String, val at: Long = System.curren
 
 /** A video the user marked with the heart. */
 @Entity(tableName = "favorite")
-data class FavoriteVideo(@PrimaryKey val uri: String, val addedAt: Long = System.currentTimeMillis())
+data class FavoriteVideo(
+    @PrimaryKey val uri: String,
+    val addedAt: Long = System.currentTimeMillis(),
+    /** Only filled for online videos (YouTube, web links): they have no file in the library to take the name from. */
+    @androidx.room.ColumnInfo(defaultValue = "''") val title: String = "",
+    @androidx.room.ColumnInfo(defaultValue = "0") val durationMs: Long = 0L,
+)
 
 /**
  * Something the person saved in the Network section: one channel/stream, or a whole IPTV playlist link.

@@ -108,6 +108,7 @@ abstract class LibraryDao {
     abstract fun recents(): Flow<List<Recent>>
     @Query("SELECT * FROM recent ORDER BY playedAt DESC LIMIT 1") abstract fun lastRecent(): Flow<Recent?>
     @Query("SELECT * FROM recent") abstract suspend fun allRecents(): List<Recent>
+    @Query("SELECT * FROM recent WHERE uri = :uri") abstract suspend fun recent(uri: String): Recent?
     @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun putRecent(r: Recent)
     @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun putRecents(r: List<Recent>)
     @Query("DELETE FROM recent") abstract suspend fun clearRecents()
@@ -145,6 +146,8 @@ abstract class LibraryDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun putPlayed(p: PlayedVideo)
 
     @Query("SELECT uri FROM favorite ORDER BY addedAt DESC") abstract fun favoriteUris(): Flow<List<String>>
+    /** Online favourites (YouTube, web links), newest first. Files on the phone are found by their uri in the library instead. */
+    @Query("SELECT * FROM favorite WHERE uri LIKE 'http%' ORDER BY addedAt DESC") abstract fun onlineFavorites(): Flow<List<FavoriteVideo>>
     @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun putFavorite(f: FavoriteVideo)
     @Query("DELETE FROM favorite WHERE uri = :uri") abstract suspend fun dropFavorite(uri: String)
 }

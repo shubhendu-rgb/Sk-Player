@@ -51,7 +51,7 @@ class SettingsStore(context: Context) {
         val d = Settings()
         it.copy(
             theme = if (systemDark()) ThemeMode.AMOLED else ThemeMode.DAY, colorSource = ColorSource.DEFAULT,
-            wallpaperUri = null, wallpaperSeed = 0, fontUri = null, cornerRadius = d.cornerRadius,
+            wallpaperUri = d.wallpaperUri, wallpaperSeed = 0, fontUri = null, cornerRadius = d.cornerRadius,
             toolbarOffset = 0, navButtonOpacity = d.navButtonOpacity, appBgOpacity = d.appBgOpacity, playerBgOpacity = d.playerBgOpacity,
         )
     }
@@ -140,7 +140,7 @@ class SettingsStore(context: Context) {
         return Settings(
             theme = readTheme(p),
             colorSource = readColorSource(p),
-            wallpaperUri = p.getString("wallpaper", null),
+            wallpaperUri = p.getString("wallpaper", d.wallpaperUri),
             wallpaperSeed = p.getInt("wallpaper_seed", d.wallpaperSeed),
             fontUri = p.getString("font", null),
             cornerRadius = p.getInt("corner", d.cornerRadius),
@@ -153,6 +153,7 @@ class SettingsStore(context: Context) {
             navWidth = p.getFloat("nav_width", d.navWidth),
             playerStatusBar = p.getBoolean("player_status_bar", d.playerStatusBar),
             tutorialDone = p.getBoolean("tutorial_done", d.tutorialDone),
+            lastSeenVersion = p.getInt("last_seen_version", d.lastSeenVersion),
             libraryBaselineMs = p.getLong("library_baseline", d.libraryBaselineMs),
             glassOn = p.getBoolean("glass_on", d.glassOn),
             glassBlur = p.getFloat("glass_blur", d.glassBlur),
@@ -175,6 +176,10 @@ class SettingsStore(context: Context) {
             repeatMode = p.getInt("repeat_mode", d.repeatMode).coerceIn(0, 2),
             holdToSpeed = p.getBoolean("hold_speed_on", d.holdToSpeed),
             holdSpeed = p.getFloat("hold_speed", d.holdSpeed),
+            backgroundAudio = p.getBoolean("bg_audio", d.backgroundAudio),
+            softwareDecoding = p.getBoolean("sw_decode", d.softwareDecoding),
+            vlcFallback = p.getBoolean("vlc_fallback", d.vlcFallback),
+            onlineQuality = p.getString("online_quality", d.onlineQuality) ?: d.onlineQuality,
             subtitlesOn = p.getBoolean("sub_on", d.subtitlesOn),
             subtitleBackground = p.getBoolean("sub_bg", d.subtitleBackground),
             subtitleColor = p.getInt("sub_color", d.subtitleColor),
@@ -202,7 +207,7 @@ class SettingsStore(context: Context) {
         prefs.edit()
             .putString("theme", s.theme.name)
             .putString("color_source", s.colorSource.name)
-            .putString("wallpaper", s.wallpaperUri)
+            .putString("wallpaper", s.wallpaperUri ?: "")
             .putInt("wallpaper_seed", s.wallpaperSeed)
             .putString("font", s.fontUri)
             .putInt("corner", s.cornerRadius)
@@ -215,6 +220,7 @@ class SettingsStore(context: Context) {
             .putFloat("nav_width", s.navWidth)
             .putBoolean("player_status_bar", s.playerStatusBar)
             .putBoolean("tutorial_done", s.tutorialDone)
+            .putInt("last_seen_version", s.lastSeenVersion)
             .putLong("library_baseline", s.libraryBaselineMs)
             .putBoolean("glass_on", s.glassOn)
             .putFloat("glass_blur", s.glassBlur)
@@ -237,6 +243,10 @@ class SettingsStore(context: Context) {
             .putInt("repeat_mode", s.repeatMode)
             .putBoolean("hold_speed_on", s.holdToSpeed)
             .putFloat("hold_speed", s.holdSpeed)
+            .putBoolean("bg_audio", s.backgroundAudio)
+            .putBoolean("sw_decode", s.softwareDecoding)
+            .putBoolean("vlc_fallback", s.vlcFallback)
+            .putString("online_quality", s.onlineQuality)
             .putBoolean("sub_on", s.subtitlesOn)
             .putBoolean("sub_bg", s.subtitleBackground)
             .putInt("sub_color", s.subtitleColor)

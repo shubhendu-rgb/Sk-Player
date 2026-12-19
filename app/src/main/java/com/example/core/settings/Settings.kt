@@ -10,6 +10,17 @@ enum class ThemeMode {
     @SerializedName("AMOLED") AMOLED,
 }
 
+/** The app background of a new install: the Spider-Man picture that ships inside the app. "" in [Settings.wallpaperUri] means no background. */
+const val DEFAULT_WALLPAPER = "asset:backgrounds/spiderman.jpg"
+
+/** Coil model for a background: a picture inside the app ("asset:...") or a file of the person's own photo. */
+fun backgroundModel(path: String): Any = if (path.startsWith("asset:")) "file:///android_asset/" + path.removePrefix("asset:") else java.io.File(path)
+
+fun String.isBuiltInBackground() = startsWith("asset:")
+
+/** True when the app shows a background picture. */
+val Settings.hasWallpaper: Boolean get() = !wallpaperUri.isNullOrBlank()
+
 /** Where the accent colours come from. */
 enum class ColorSource { DEFAULT, MATERIAL_YOU, WALLPAPER }
 
@@ -25,7 +36,7 @@ data class Settings(
     // look
     val theme: ThemeMode = ThemeMode.DARK,
     val colorSource: ColorSource = ColorSource.DEFAULT,
-    val wallpaperUri: String? = null,
+    val wallpaperUri: String? = DEFAULT_WALLPAPER,   // "asset:..." = built-in picture, a file path = own photo, "" = none
     val wallpaperSeed: Int = 0,             // accent colour taken once from the chosen photo, 0 = none
     val fontUri: String? = null,
     val cornerRadius: Int = 20,
@@ -40,6 +51,7 @@ data class Settings(
     // glass behind pop-ups (selection options, settings). Only active while one is open.
     val playerStatusBar: Boolean = false,   // keep the (transparent) status bar visible over the video
     val tutorialDone: Boolean = false,
+    val lastSeenVersion: Int = 0,           // versionCode whose "What's new" was shown (0 = never)
     val libraryBaselineMs: Long = 0L,       // videos added after this moment count as "new" until they are played
     val glassOn: Boolean = true,
     val glassBlur: Float = 0.6f,
@@ -64,6 +76,10 @@ data class Settings(
     val repeatMode: Int = 0,                // 0 off, 1 repeat this video, 2 shuffle
     val holdToSpeed: Boolean = true,
     val holdSpeed: Float = 2f,
+    val onlineQuality: String = "AUTO",     // start quality of YouTube and web streams: AUTO, P1080, P720, P480, P360
+    val vlcFallback: Boolean = true,       // when a video cannot be played, the VLC engine tries it
+    val softwareDecoding: Boolean = false,  // FFmpeg software decoders first (MX Player "SW"); off = hardware first, software as the backup
+    val backgroundAudio: Boolean = false,   // keep playing as audio only when the app is left (home button, screen off)
     // subtitles
     val subtitlesOn: Boolean = true,
     val subtitleBackground: Boolean = false,

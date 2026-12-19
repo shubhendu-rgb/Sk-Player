@@ -66,6 +66,9 @@ private const val DEVELOPER = "shubhendu-rgb"
 
 class UpdateInfo(val version: String, val url: String, val notes: String, val isNewer: Boolean)
 
+fun currentVersionCode(context: Context): Int =
+    runCatching { androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(context.packageManager.getPackageInfo(context.packageName, 0)).toInt() }.getOrDefault(0)
+
 fun currentVersion(context: Context): String =
     runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "0.0"
 

@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.LiveTv
 import com.example.ui.common.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -77,18 +78,21 @@ fun HistoryScreen(lib: LibraryViewModel, settings: Settings, onPlay: (Recent) ->
             items(recents, key = { it.uri }) { r ->
                 val whenText = remember(r.playedAt) { DateUtils.getRelativeTimeSpanString(r.playedAt, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString() }
                 val resumable = r.progressMs > 0 && r.durationMs > Repository.MIN_RESUME_DURATION_MS
+                val online = r.uri.startsWith("http", true)
+                val youtube = remember(r.uri) { com.example.core.youtube.YoutubeResolver.isYoutubeUrl(r.uri) }
                 Row(
                     Modifier.fillMaxWidth().combinedClickableCompat({ onPlay(r) }, null, MaterialTheme.shapes.medium).padding(6.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Box(Modifier.width(128.dp).aspectRatio(16f / 9f).clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceVariant)) {
-                        Thumb(r.uri, Modifier.fillMaxSize())
+                        // a web stream has no picture to make; YouTube has its own
+                        if (online && !youtube) Icon(Icons.Rounded.LiveTv, null, Modifier.align(Alignment.Center)) else Thumb(r.uri, Modifier.fillMaxSize())
                         if (resumable)
                             LinearProgressIndicator(progress = { (r.progressMs.toFloat() / r.durationMs).coerceIn(0f, 1f) }, modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp))
                     }
                     Column(Modifier.weight(1f)) {
                         Text(r.title, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 14.sp)
-                        Text(if (resumable) "Resume at ${formatDuration(r.progressMs)} of ${formatDuration(r.durationMs)}" else formatDuration(r.durationMs), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(if (resumable) "Resume at ${formatDuration(r.progressMs)} of ${formatDuration(r.durationMs)}" else if (r.durationMs <= 0 && online) "Online stream" else formatDuration(r.durationMs), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(whenText, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     IconButton({ lib.removeRecent(r.uri) }) { Icon(Icons.Rounded.Close, "Remove from history") }

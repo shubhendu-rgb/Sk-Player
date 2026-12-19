@@ -3,6 +3,7 @@ package com.example.core
 import android.content.Context
 import com.example.core.db.AppDb
 import com.example.core.db.FavoriteVideo
+import com.example.core.youtube.YoutubeResolver
 import com.example.core.db.HiddenVideo
 import com.example.core.db.PlayedVideo
 import com.example.core.db.Playlist
@@ -95,7 +96,14 @@ class Repository(private val context: Context, val db: AppDb, val settings: Sett
     suspend fun markPlayed(uri: String) { dao.putPlayed(PlayedVideo(uri)) }
 
     val favorites: Flow<List<String>> = dao.favoriteUris()
-    suspend fun setFavorite(uri: String, on: Boolean) { if (on) dao.putFavorite(FavoriteVideo(uri)) else dao.dropFavorite(uri) }
+    /** Online favourites with their names (YouTube and web videos). They show in the Favourites folder next to the files on the phone. */
+    val onlineFavorites: Flow<List<FavoriteVideo>> = dao.onlineFavorites()
+    suspend fun setFavorite(uri: String, on: Boolean, title: String = "", durationMs: Long = 0L) {
+        val key = favoriteKey(uri)
+        if (on) dao.putFavorite(FavoriteVideo(key, title = if (key.startsWith("http", true)) title else "", durationMs = durationMs)) else dao.dropFavorite(key)
+    }
+    /** The key a video is saved under: the same for every address of one YouTube video, the uri itself for everything else. */
+    fun favoriteKey(uri: String) = YoutubeResolver.canonical(uri)
 
     // ---- recents and progress ----
     val recents: Flow<List<Recent>> = dao.recents()
@@ -129,18 +137,32 @@ class Repository(private val context: Context, val db: AppDb, val settings: Sett
     }
 
     suspend fun recordProgress(item: PlayItem, positionMs: Long, durationMs: Long) {
-        if (item.isLive || durationMs <= 0) return
+        val online = item.uri.startsWith("http", ignoreCase = true)
+        val key = if (online) YoutubeResolver.canonical(item.uri) else item.uri
+        // Live channels and web streams have no length or resume position, but they belong in history like everything that was watched.
+        if (item.isLive || durationMs <= 0) { if (online) recordOnline(item, key, 0L); return }
         val done = positionMs >= durationMs * 0.95
         // Only videos watched for more than a minute (or half of a very short clip) are remembered in history.
         val minWatch = minOf(60_000L, durationMs / 2)
-        if (positionMs < minWatch && !done) return
+        // a short look at an online video is listed too (it only costs one row); its resume position stays what it was
+        if (positionMs < minWatch && !done) { if (online) recordOnline(item, key, durationMs); return }
         // Only resume videos longer than 5 minutes; shorter videos always play from the start.
         val resumeAt = if (done || durationMs <= MIN_RESUME_DURATION_MS) 0L else positionMs
         // memory first: only the one row that shows this video redraws
-        if (resumeAt > 0) progress.resume[item.uri] = resumeAt else progress.resume.remove(item.uri)
-        dao.putRecent(Recent(item.uri, item.title, durationMs, resumeAt, System.currentTimeMillis()))
+        if (resumeAt > 0) progress.resume[key] = resumeAt else progress.resume.remove(key)
+        dao.putRecent(Recent(key, item.title, durationMs, resumeAt, System.currentTimeMillis()))
         val now = android.os.SystemClock.elapsedRealtime()
         if (now - lastTrimMs > 60_000) { lastTrimMs = now; dao.trimRecents() } // the 300-entry limit does not need checking every 5 s
+    }
+
+    /** History entry for an online video or stream: refreshed at most once a minute, never touching a saved resume position. */
+    private suspend fun recordOnline(item: PlayItem, key: String, durationMs: Long) {
+        val now = System.currentTimeMillis()
+        val old = dao.recent(key)
+        val title = item.title.ifBlank { key }
+        if (old != null && old.title == title && now - old.playedAt < 60_000L && (durationMs <= 0 || old.durationMs == durationMs)) return
+        dao.putRecent(Recent(key, title, if (durationMs > 0) durationMs else old?.durationMs ?: 0L, old?.progressMs ?: 0L, now))
+        dao.trimRecents()
     }
 
     suspend fun clearRecents() { dao.clearRecents(); progress.resume.clear() }
@@ -148,7 +170,7 @@ class Repository(private val context: Context, val db: AppDb, val settings: Sett
     suspend fun savedProgress(uri: String, durationMs: Long = 0L): Long {
         if (durationMs in 1..MIN_RESUME_DURATION_MS) return 0L
         loadProgress()
-        return progress.resume[uri] ?: 0L
+        return progress.resume[YoutubeResolver.canonical(uri)] ?: 0L
     }
 
     // ---- playlists ----

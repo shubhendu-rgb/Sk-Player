@@ -13,6 +13,16 @@ import kotlin.math.PI
 object WallpaperColor {
     private const val BUCKETS = 36
 
+    /** Same, for a background that may be a picture inside the app ("asset:..."). */
+    fun extractSeed(context: android.content.Context, path: String): Int? {
+        if (!path.startsWith("asset:")) return extractSeed(path)
+        val tmp = java.io.File(context.cacheDir, "seed_tmp.img")
+        return runCatching {
+            context.assets.open(path.removePrefix("asset:")).use { i -> tmp.outputStream().use { o -> i.copyTo(o) } }
+            extractSeed(tmp.path)
+        }.getOrNull().also { tmp.delete() }
+    }
+
     /** The most vivid, well-lit colour of the picture as an ARGB int, or null if the file cannot be read. */
     fun extractSeed(path: String): Int? = runCatching {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }

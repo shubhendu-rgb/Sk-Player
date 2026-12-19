@@ -99,6 +99,10 @@ class LibraryViewModel(private val repo: Repository) : ViewModel() {
     val favorites: StateFlow<List<String>> =
         repo.favorites.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** Favourite online videos (YouTube, web links) with their names, newest first. They have no file, so they are not in the video library. */
+    val onlineFavorites: StateFlow<List<com.example.core.db.FavoriteVideo>> =
+        repo.onlineFavorites.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     fun setFavorite(uri: String, on: Boolean) { viewModelScope.launch { repo.setFavorite(uri, on) } }
 
     fun refresh() { manualRefresh.tryEmit(Unit) }

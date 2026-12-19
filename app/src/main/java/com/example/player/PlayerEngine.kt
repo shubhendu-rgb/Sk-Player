@@ -30,7 +30,7 @@ enum class VideoCodec(val label: String, val mime: String) {
  * Builds one ExoPlayer for the whole player screen. Buffers are smaller on low-RAM phones
  * so the player never fights the rest of the system for memory.
  */
-class PlayerEngine(context: Context) {
+class PlayerEngine(context: Context, preferSoftware: Boolean = false) {
     val lowRam: Boolean = (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).let {
         it.isLowRamDevice || it.memoryClass <= 128
     }
@@ -49,8 +49,11 @@ class PlayerEngine(context: Context) {
         DefaultDataSource.Factory(context, http)
     }
 
+    /** Moves the sound against the picture (Tracks > Audio sync). Shared with the audio renderers. */
+    val audioSync = AudioSync()
+
     val player: ExoPlayer = run {
-        val sources = DefaultMediaSourceFactory(dataFactory)
+        val sources = DefaultMediaSourceFactory(dataFactory, SkExtractorsFactory(context))
         val load = DefaultLoadControl.Builder()
             .setBufferDurationsMs(
                 if (lowRam) 10_000 else 20_000,   // min buffer
@@ -60,7 +63,7 @@ class PlayerEngine(context: Context) {
             )
             .setTargetBufferBytes(if (lowRam) 16 * 1024 * 1024 else C.LENGTH_UNSET)
             .build()
-        ExoPlayer.Builder(context)
+        ExoPlayer.Builder(context, SkRenderersFactory(context, preferSoftware, audioSync))
             .setMediaSourceFactory(sources)
             .setTrackSelector(trackSelector)
             .setLoadControl(load)
@@ -106,6 +109,19 @@ class PlayerEngine(context: Context) {
                 .setMaxVideoSize(if (maxHeight == Int.MAX_VALUE) maxHeight else maxHeight * 16 / 9, maxHeight)
                 .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !subtitlesOn)
         )
+    }
+
+    /**
+     * Background audio: the picture is switched off while the app is not on screen, so nothing is decoded or (for YouTube) downloaded
+     * for the video part. The sound goes on. Other track settings are kept.
+     */
+    fun setVideoEnabled(on: Boolean) {
+        trackSelector.setParameters(trackSelector.buildUponParameters().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !on))
+    }
+
+    /** Keeps the CPU (and Wi-Fi for web videos) awake while playing with the screen off. Off again when the app is back on screen. */
+    fun setWakeLock(on: Boolean, network: Boolean) {
+        player.setWakeMode(if (!on) C.WAKE_MODE_NONE else if (network) C.WAKE_MODE_NETWORK else C.WAKE_MODE_LOCAL)
     }
 
     fun release() = player.release()

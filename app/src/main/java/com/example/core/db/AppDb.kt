@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [Playlist::class, PlaylistItem::class, HiddenVideo::class, Recent::class, Label::class, SavedStream::class, VideoEntity::class, PlayedVideo::class, FavoriteVideo::class, SavedLink::class],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class AppDb : RoomDatabase() {
@@ -45,9 +45,17 @@ abstract class AppDb : RoomDatabase() {
             }
         }
 
+        /** Favourites of online videos keep their title and length. Existing favourites are kept as they are. */
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `favorite` ADD COLUMN `title` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE `favorite` ADD COLUMN `durationMs` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         fun create(context: Context): AppDb =
             Room.databaseBuilder(context.applicationContext, AppDb::class.java, "sk_player.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .addCallback(object : RoomDatabase.Callback() {
                     // The old built-in "TV" playlist is gone. Remove it (and its items) from phones that already have it.
                     override fun onOpen(db: SupportSQLiteDatabase) {

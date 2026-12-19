@@ -13,7 +13,7 @@ import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.core.settings.Settings
-import java.io.File
+import com.example.core.settings.backgroundModel
 
 /**
  * The app background: theme colour, the chosen wallpaper, and the theme colour on top at the "photo dimming" setting.
@@ -25,8 +25,8 @@ fun AppBackground(settings: Settings, modifier: Modifier = Modifier) {
     val base = MaterialTheme.colorScheme.background
     val context = LocalContext.current
     Box(modifier.fillMaxSize().background(base)) {
-        settings.wallpaperUri?.let { path ->
-            val request = remember(path) { ImageRequest.Builder(context).data(File(path)).build() }
+        settings.wallpaperUri?.takeIf { it.isNotBlank() }?.let { path ->
+            val request = remember(path) { ImageRequest.Builder(context).data(backgroundModel(path)).build() }
             AsyncImage(
                 model = request, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
                 filterQuality = FilterQuality.Medium,
