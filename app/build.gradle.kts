@@ -18,6 +18,16 @@ android {
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
+  // Two versions of the app from the same code:
+  //   full = with the VLC engine (libVLC), about 20 MB per CPU type bigger
+  //   lite = without it, much smaller. Everything else is the same.
+  // Same applicationId and version for both, so one can be installed over the other.
+  flavorDimensions += "engine"
+  productFlavors {
+    create("full") { dimension = "engine" }
+    create("lite") { dimension = "engine" }
+  }
+
   splits {
     abi {
       isEnable = true
@@ -104,7 +114,7 @@ dependencies {
   // draws the QR code of the Support page in the colours of the app
   implementation("com.google.zxing:core:3.5.3")
   // libVLC: the engine of VLC player, as the backup / second player engine (WMV, RealMedia, old AVI/MPEG ...)
-  implementation("org.videolan.android:libvlc-all:3.7.7")
+  "fullImplementation"("org.videolan.android:libvlc-all:3.7.7")   // only in the full version
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
   implementation("com.google.code.gson:gson:2.10.1")
@@ -118,15 +128,15 @@ dependencies {
 }
 
 tasks.register<Copy>("copyApkToOutputs") {
-    dependsOn("assembleDebug")
-    from(layout.buildDirectory.dir("outputs/apk/debug"))
+    dependsOn("assembleFullDebug")
+    from(layout.buildDirectory.dir("outputs/apk/full/debug"))
     include("*.apk")
     into(project.rootDir.resolve(".build-outputs"))
 }
 
 tasks.register<Copy>("copyApkToDownload") {
-    dependsOn("assembleDebug")
-    from(layout.buildDirectory.dir("outputs/apk/debug"))
+    dependsOn("assembleFullDebug")
+    from(layout.buildDirectory.dir("outputs/apk/full/debug"))
     include("*.apk")
     into(project.rootDir.resolve("APK_DOWNLOAD"))
 }

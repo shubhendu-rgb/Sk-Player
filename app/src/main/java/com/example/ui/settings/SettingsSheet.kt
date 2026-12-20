@@ -321,8 +321,10 @@ private fun PlayerPage(settings: Settings, store: SettingsStore) {
         }
     }
     Hint("Where YouTube and web videos start. Auto is 1080p (720p on phones with little memory). A lower quality uses less data. You can still change it for one video in the player. Videos on your phone always play at their own quality.")
-    ToggleRow("VLC engine as backup", settings.vlcFallback) { v -> store.update { it.copy(vlcFallback = v) } }
-    Hint("When a video cannot be played (a format or codec the normal player does not know), it is opened in the VLC engine, the engine of VLC player. You can also start it yourself: player > More > Play with VLC engine.")
+    if (com.example.player.vlc.VlcSupport.AVAILABLE) {
+        ToggleRow("VLC engine as backup", settings.vlcFallback) { v -> store.update { it.copy(vlcFallback = v) } }
+        Hint("When a video cannot be played (a format or codec the normal player does not know), it is opened in the VLC engine, the engine of VLC player. You can also start it yourself: player > More > Play with VLC engine.")
+    }
     ToggleRow("Software decoding", settings.softwareDecoding) { v -> store.update { it.copy(softwareDecoding = v) } }
     Hint("Off: the phone's hardware decodes, and the software decoder (FFmpeg) takes over when the hardware cannot play a video or its sound. On: software first. Try it when a video is green, black, stutters or has no sound. Applies from the next video.")
     ToggleRow("Status bar in player", settings.playerStatusBar) { v -> store.update { it.copy(playerStatusBar = v) } }

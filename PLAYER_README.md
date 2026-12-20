@@ -89,3 +89,20 @@ Source: `app/src/main/java/com/example/player/`
 - **Default online quality**: `Settings.onlineQuality` (Auto / 1080p / 720p / 480p / 360p) is the starting quality of YouTube and web streams.
 - **Backgrounds**: built-in pictures live in `app/src/main/assets/backgrounds/`; add a file there and an entry in `BuiltInBackgrounds` (`ui/settings/BackgroundPicker.kt`).
 - **Support page**: `ui/settings/SupportPage.kt` draws the QR (ZXing core) from the UPI link in the colours of the theme.
+
+
+## Full and Lite Versions
+
+The app is built in two versions from the same code (Gradle product flavors, `engine` dimension):
+
+| | Full | Lite |
+|---|---|---|
+| VLC engine (libVLC) | yes | no (about 20 MB per CPU type smaller) |
+| Everything else | same | same |
+
+- The VLC code lives in `app/src/full/.../player/vlc/` (the real engine and screen) and `app/src/lite/.../player/vlc/` (a tiny stand-in screen). Both have
+  `VlcSupport.AVAILABLE`; in Lite it is `false`, so the "VLC engine as backup" setting, the automatic backup and *More > Play with VLC engine* are hidden.
+- libVLC is a dependency of the full version only: `"fullImplementation"("org.videolan.android:libvlc-all:...")`.
+- Build: `./gradlew assembleFullRelease` and `./gradlew assembleLiteRelease` (`assembleRelease` builds both). APKs are in
+  `app/build/outputs/apk/full/release/` and `.../lite/release/`, with one APK per CPU type plus a universal one.
+- Both versions have the same package name and version number, so one can be installed over the other. The About dialog shows "(Lite)" in the lite version.

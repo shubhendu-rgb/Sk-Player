@@ -166,7 +166,7 @@ class PlayerSession(
     /** Asks the app to play the current video in the VLC engine from the given position. */
     var onUseVlcCallback: ((Long) -> Unit)? = null
     /** The VLC engine can try this video: a file on the phone or a web video (not YouTube, which has its own reader). */
-    val canUseVlc: Boolean get() = item?.let { it.uri.isNotBlank() && yt == null && !YoutubeResolver.isYoutubeUrl(it.uri) && !it.isLive } == true && onUseVlcCallback != null
+    val canUseVlc: Boolean get() = com.example.player.vlc.VlcSupport.AVAILABLE && item?.let { it.uri.isNotBlank() && yt == null && !YoutubeResolver.isYoutubeUrl(it.uri) && !it.isLive } == true && onUseVlcCallback != null
     fun switchToVlc() { onUseVlcCallback?.invoke(player.currentPosition.coerceAtLeast(0L)) }
 
     var onToggleFavoriteCallback: ((PlayItem, Long) -> Unit)? = null

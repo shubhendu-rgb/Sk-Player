@@ -187,7 +187,7 @@ fun AboutDialog(onDismiss: () -> Unit) {
             Column(Modifier.align(Alignment.BottomCenter).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Image(painterResource(R.drawable.sk_player_icon_1781932090269), null, Modifier.size(48.dp).clip(CircleShape))
                 Text("Sk Player", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Text("Version ${currentVersion(context)}", color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp)
+                Text("Version ${currentVersion(context)}${if (com.example.BuildConfig.FLAVOR == "lite") " (Lite)" else ""}", color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp)
                 Text("Developed by $DEVELOPER", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 Text("Support: $SUPPORT_EMAIL", color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp)
                 FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {

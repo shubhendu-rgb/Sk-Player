@@ -1,8 +1,16 @@
 package com.example.ui.settings
 
-import android.content.ActivityNotFoundException
-import android.content.Intent
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.ContentValues
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
 import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
 import android.widget.Toast
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -19,7 +27,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -53,6 +62,7 @@ private const val UPI_URI = "upi://pay?pa=8984743271-2@ibl&pn=SHUBHENDU%20KUMAR%
 @Composable
 fun SupportPage() {
     val context = LocalContext.current
+    val primary = MaterialTheme.colorScheme.primary
     Text(
         "Sk Player is free, with no ads. If you like it and want to help me keep making it better, you can support the development. Thank you very much!",
         fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 12.dp),
@@ -68,19 +78,40 @@ fun SupportPage() {
             fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp, bottom = 14.dp),
         )
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { ThemedQr(UPI_URI, Modifier.size(230.dp)) }
-        Text(
-            "On this phone? The button opens your UPI app directly.", fontSize = 12.sp, textAlign = TextAlign.Center,
-            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 6.dp),
-        )
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+
+        // Paying from this same phone: UPI apps refuse a payment that another app starts for a personal account
+        // ("declined for security reasons"), so there is no "open the app" button. The UPI ID and the saved picture do the job.
+        val upiId = remember { Uri.parse(UPI_URI).getQueryParameter("pa").orEmpty() }
+        if (upiId.isNotBlank()) {
+            Text(
+                "UPI ID", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
+            )
+            Text(upiId, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 2.dp))
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
             FilledTonalButton({
-                try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(UPI_URI))) }
-                catch (_: ActivityNotFoundException) { Toast.makeText(context, "No UPI app found on this phone", Toast.LENGTH_SHORT).show() }
+                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("UPI ID", upiId))
+                Toast.makeText(context, "UPI ID copied", Toast.LENGTH_SHORT).show()
+            }, enabled = upiId.isNotBlank()) {
+                Icon(Icons.Rounded.ContentCopy, null, Modifier.size(18.dp))
+                Text("Copy UPI ID", Modifier.padding(start = 6.dp))
+            }
+            FilledTonalButton({
+                val bmp = qrBitmap(UPI_URI, readableOnLight(primary).toArgb())
+                val ok = bmp != null && saveToGallery(context, bmp)
+                Toast.makeText(context, if (ok) "QR image saved in Pictures / Sk Player" else "Could not save the image", Toast.LENGTH_LONG).show()
             }) {
-                Icon(Icons.Rounded.OpenInNew, null, Modifier.size(18.dp))
-                Text("Open UPI app", Modifier.padding(start = 8.dp))
+                Icon(Icons.Rounded.Download, null, Modifier.size(18.dp))
+                Text("Save QR", Modifier.padding(start = 6.dp))
             }
         }
+        Text(
+            "Paying from this phone? Open your UPI app and pay to the UPI ID above (paste it), or choose \"scan from gallery\" in the app and pick the saved QR image.",
+            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+        )
     }
 
     Box(Modifier.size(12.dp))
@@ -116,14 +147,7 @@ private fun GlassCard(content: @Composable () -> Unit) {
  */
 @Composable
 fun ThemedQr(content: String, modifier: Modifier = Modifier) {
-    val matrix = remember(content) {
-        runCatching {
-            QRCodeWriter().encode(
-                content, BarcodeFormat.QR_CODE, 0, 0,
-                mapOf(EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.Q, EncodeHintType.MARGIN to 0, EncodeHintType.CHARACTER_SET to "UTF-8"),
-            )
-        }.getOrNull()
-    }
+    val matrix = remember(content) { encodeQr(content) }
     val primary = MaterialTheme.colorScheme.primary
     val dark = remember(primary) { readableOnLight(primary) }
     val shape = RoundedCornerShape(26.dp)
@@ -137,6 +161,57 @@ fun ThemedQr(content: String, modifier: Modifier = Modifier) {
         else Canvas(Modifier.fillMaxWidth().aspectRatio(1f)) { drawQr(matrix, dark) }
     }
 }
+
+private fun encodeQr(content: String): BitMatrix? = runCatching {
+    QRCodeWriter().encode(
+        content, BarcodeFormat.QR_CODE, 0, 0,
+        mapOf(EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.Q, EncodeHintType.MARGIN to 0, EncodeHintType.CHARACTER_SET to "UTF-8"),
+    )
+}.getOrNull()
+
+/** The same QR as a picture (white ground, quiet border, rounded dark dots) to keep in the gallery and scan with a UPI app's "scan from gallery". */
+private fun qrBitmap(content: String, color: Int, sizePx: Int = 1080): Bitmap? {
+    val m = encodeQr(content) ?: return null
+    val n = m.width
+    val quiet = 4
+    val cell = sizePx.toFloat() / (n + 2 * quiet)
+    val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+    val c = Canvas(bmp)
+    c.drawColor(android.graphics.Color.WHITE)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
+    val white = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = android.graphics.Color.WHITE }
+    fun rect(x: Float, y: Float, w: Float, h: Float, r: Float, p: Paint) = c.drawRoundRect(RectF(x, y, x + w, y + h), r, r, p)
+    fun finder(x: Int, y: Int) = (x < 7 && y < 7) || (x >= n - 7 && y < 7) || (x < 7 && y >= n - 7)
+    val off = quiet * cell
+    for (y in 0 until n) for (x in 0 until n) {
+        if (!m.get(x, y) || finder(x, y)) continue
+        rect(off + x * cell - 0.25f, off + y * cell - 0.25f, cell + 0.5f, cell + 0.5f, cell * 0.32f, paint)
+    }
+    for ((fx, fy) in listOf(0 to 0, n - 7 to 0, 0 to n - 7)) {
+        val ox = off + fx * cell; val oy = off + fy * cell
+        rect(ox, oy, 7 * cell, 7 * cell, cell * 2.0f, paint)
+        rect(ox + cell, oy + cell, 5 * cell, 5 * cell, cell * 1.4f, white)
+        rect(ox + 2 * cell, oy + 2 * cell, 3 * cell, 3 * cell, cell * 1.0f, paint)
+    }
+    return bmp
+}
+
+/** Saves a picture in Pictures / Sk Player. Android 10 and newer need no permission for this. */
+private fun saveToGallery(context: Context, bmp: Bitmap): Boolean = runCatching {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, "sk-player-support-qr.png")
+            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+            put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Sk Player")
+        }
+        val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return@runCatching false
+        context.contentResolver.openOutputStream(uri)?.use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) } ?: return@runCatching false
+        true
+    } else {
+        @Suppress("DEPRECATION")
+        MediaStore.Images.Media.insertImage(context.contentResolver, bmp, "Sk Player support QR", null) != null
+    }
+}.getOrDefault(false)
 
 /** The theme colour darkened until black-ish enough to scan on white (contrast of at least 7:1). */
 private fun readableOnLight(c: Color): Color {
