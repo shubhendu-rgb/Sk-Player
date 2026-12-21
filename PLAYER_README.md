@@ -1,34 +1,9 @@
 # Sk Player — Player Architecture
 
-Source: `app/src/main/java/com/example/player/`
+Screenshots:
 
-<div align="center">
-  <sub>⬅️ <i>Swipe left / right to browse all player screenshots</i> ➡️</sub>
-<table>
-  <tr>
-    <td align="center" valign="middle">
-      <b>Modern&nbsp;Player&nbsp;HUD</b><br /><br />
-      <img src="assets/screenshots/player-controls.webp" alt="Player HUD" width="415" /><br /><br />
-      <sub>Squiggly&nbsp;seek&nbsp;bar,&nbsp;tracks,&nbsp;subtitles,&nbsp;favourites,&nbsp;filters,&nbsp;queue&nbsp;&amp;&nbsp;PiP</sub>
-    </td>
-    <td align="center" valign="middle">
-      <b>Auto&nbsp;Enhance&nbsp;&amp;&nbsp;15&nbsp;Filters</b><br /><br />
-      <img src="assets/screenshots/player-filters.webp" alt="Filters and Auto Enhance" width="415" /><br /><br />
-      <sub>GPU&nbsp;contrast,&nbsp;colour&nbsp;&amp;&nbsp;Android&nbsp;13+&nbsp;sharpening&nbsp;stacked&nbsp;with&nbsp;15&nbsp;presets</sub>
-    </td>
-    <td align="center" valign="middle">
-      <b>Queue,&nbsp;Repeat&nbsp;&amp;&nbsp;Shuffle</b><br /><br />
-      <img src="assets/screenshots/player-queue.webp" alt="Queue Panel" width="415" /><br /><br />
-      <sub>Frosted&nbsp;thumbnail-tinted&nbsp;panel&nbsp;with&nbsp;live&nbsp;queue&nbsp;counter&nbsp;&amp;&nbsp;instant&nbsp;jump</sub>
-    </td>
-    <td align="center" valign="middle">
-      <b>Audio&nbsp;Effects&nbsp;&amp;&nbsp;200%&nbsp;Boost</b><br /><br />
-      <img src="assets/screenshots/player-audio-effects.webp" alt="Audio Effects Panel" width="415" /><br /><br />
-      <sub>Loudness&nbsp;booster,&nbsp;multi-band&nbsp;Equalizer,&nbsp;Bass&nbsp;Boost&nbsp;&amp;&nbsp;3D&nbsp;Virtualizer</sub>
-    </td>
-  </tr>
-</table>
-</div>
+<pre><img src="assets/screenshots/player-controls.webp" alt="Player HUD" width="415" />  <img src="assets/screenshots/player-filters.webp" alt="Filters and Auto Enhance" width="415" />  <img src="assets/screenshots/player-queue.webp" alt="Queue Panel" width="415" />  <img src="assets/screenshots/player-audio-effects.webp" alt="Audio Effects Panel" width="415" /></pre>
+
 
 ## Modules
 
