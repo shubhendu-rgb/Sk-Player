@@ -28,56 +28,88 @@
 
 ## Screenshots
 
-### App Interface & Frosted Glass Design
+<div align="center">
+  <sub><b>Sk Player v9.6</b> &nbsp;•&nbsp; <b>Android 7.0+</b> &nbsp;•&nbsp; <b>Full &amp; Lite Editions</b> &nbsp;•&nbsp; <b>Zero Ads · Open Source</b></sub><br />
+  <sub><i>Tap any card to expand full-screen</i></sub>
+</div>
+
+### App Experience & Frosted Glass UI
 
 <div align="center">
 <table>
   <tr>
-    <td align="center" width="33%">
-      <img src="assets/screenshots/local-videos.jpg" alt="Local Videos Library" width="260" /><br />
-      <b>Local Videos Library</b><br />
-      <sub>Floating glass top bar & dock, custom wallpaper & font, quick-resume FAB</sub>
+    <td align="center" width="25%">
+      <b>Videos Library</b><br /><br />
+      <img src="assets/screenshots/local-videos.webp" alt="Local Videos Library" width="205" /><br /><br />
+      <sub>Floating glass bars, wallpaper theme, custom font &amp; Quick Resume</sub>
     </td>
-    <td align="center" width="33%">
-      <img src="assets/screenshots/folders-tab.jpg" alt="Folders, Favourites and Sub-Navigation" width="260" /><br />
-      <b>Folders & Favourites</b><br />
-      <sub>Pinned Favourites, folder rearrange, floating Folders / Playlists / Network pill</sub>
+    <td align="center" width="25%">
+      <b>Folders &amp; Favourites</b><br /><br />
+      <img src="assets/screenshots/folders-tab.webp" alt="Folders, Favourites and Sub-Navigation" width="205" /><br /><br />
+      <sub>Pinned Favourites, folder rearrange &amp; floating sub-dock</sub>
     </td>
-    <td align="center" width="33%">
-      <img src="assets/screenshots/settings-glass.jpg" alt="Frosted Glass Settings Sheet" width="260" /><br />
-      <b>Glass Settings Sheet</b><br />
-      <sub>Live backdrop blur behind 9 clean, organized settings categories</sub>
+    <td align="center" width="25%">
+      <b>Playlists &amp; Series</b><br /><br />
+      <img src="assets/screenshots/playlists-series.webp" alt="Playlists and Auto Web Series Detection" width="205" /><br /><br />
+      <sub>One-tap Auto Series Detection &amp; sorted episode lists</sub>
+    </td>
+    <td align="center" width="25%">
+      <b>IPTV &amp; Network</b><br /><br />
+      <img src="assets/screenshots/network-iptv.webp" alt="IPTV Playlists and Saved Channels" width="205" /><br /><br />
+      <sub>M3U channel playlists, saved channels &amp; offline cache</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="25%">
+      <b>Quick Stream Opener</b><br /><br />
+      <img src="assets/screenshots/network-dialog.webp" alt="Frosted Glass Network Stream Dialog" width="205" /><br /><br />
+      <sub>Open HTTP/HTTPS/RTSP streams, IPTV lists &amp; YouTube links</sub>
+    </td>
+    <td align="center" width="25%">
+      <b>Watch History</b><br /><br />
+      <img src="assets/screenshots/watch-history.webp" alt="Watch History Screen" width="205" /><br /><br />
+      <sub>Resume &gt;5 min videos &amp; revisit recent streams anytime</sub>
+    </td>
+    <td align="center" width="25%">
+      <b>Status Saver</b><br /><br />
+      <img src="assets/screenshots/statuses-tab.webp" alt="WhatsApp and WhatsApp Business Status Saver" width="205" /><br /><br />
+      <sub>Filter All / Photos / Videos &amp; save WhatsApp statuses</sub>
+    </td>
+    <td align="center" width="25%">
+      <b>Glass Settings</b><br /><br />
+      <img src="assets/screenshots/settings-glass.webp" alt="Frosted Glass Settings Sheet" width="205" /><br /><br />
+      <sub>Live backdrop blur across 10 organized settings categories</sub>
     </td>
   </tr>
 </table>
 </div>
 
-### Fullscreen Player & Interactive Side Panels
+### Fullscreen Player & Interactive Panels
 
 <div align="center">
 <table>
   <tr>
     <td align="center" width="50%">
-      <img src="assets/screenshots/player-controls.jpg" alt="Video Player Controls and Squiggly Seek Bar" width="440" /><br />
-      <b>Modern Player HUD</b><br />
-      <sub>Squiggly seek bar, tracks, subtitles, favourites, audio FX, filters, queue & PiP</sub>
+      <b>Modern Player HUD</b><br /><br />
+      <img src="assets/screenshots/player-controls.webp" alt="Video Player Controls and Squiggly Seek Bar" width="440" /><br /><br />
+      <sub>Squiggly seek bar, tracks, subtitles, favourites, audio FX, filters, queue &amp; PiP</sub>
     </td>
     <td align="center" width="50%">
-      <img src="assets/screenshots/player-filters.jpg" alt="Auto Enhance and 15 Video Colour Filters" width="440" /><br />
-      <b>Auto Enhance & 15 Colour Filters</b><br />
-      <sub>Real-time GPU contrast, colour & Android 13+ sharpening stacked with 15 presets</sub>
+      <b>Auto Enhance &amp; 15 Colour Filters</b><br /><br />
+      <img src="assets/screenshots/player-filters.webp" alt="Auto Enhance and 15 Video Colour Filters" width="440" /><br /><br />
+      <sub>Real-time GPU contrast, colour &amp; Android 13+ sharpening stacked with 15 presets</sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="50%">
-      <img src="assets/screenshots/player-queue.jpg" alt="Interactive Playback Queue Panel" width="440" /><br />
-      <b>Queue & Auto Play Next</b><br />
-      <sub>Frosted thumbnail-tinted panel with live queue counter & instant jumping</sub>
+      <b>Queue, Repeat &amp; Shuffle</b><br /><br />
+      <img src="assets/screenshots/player-queue.webp" alt="Interactive Playback Queue Panel" width="440" /><br /><br />
+      <sub>Frosted thumbnail-tinted panel with live queue counter &amp; instant jumping</sub>
     </td>
     <td align="center" width="50%">
-      <img src="assets/screenshots/player-audio-effects.jpg" alt="Audio Effects, 200% Volume Boost, Equalizer, Bass Boost and 3D Audio" width="440" /><br />
-      <b>Audio Effects & 200% Volume Boost</b><br />
-      <sub>Loudness booster, multi-band Equalizer, Bass Boost & 3D Virtualizer</sub>
+      <b>Audio Effects &amp; 200% Volume Boost</b><br /><br />
+      <img src="assets/screenshots/player-audio-effects.webp" alt="Audio Effects, 200% Volume Boost, Equalizer, Bass Boost and 3D Audio" width="440" /><br /><br />
+      <sub>Loudness booster, multi-band Equalizer, Bass Boost &amp; 3D Virtualizer</sub>
     </td>
   </tr>
 </table>
@@ -90,7 +122,7 @@
 Sk Player is designed around clean **floating frosted glass** surfaces and deep visual customization without sacrificing smoothness:
 
 - **Floating Glass Navigation Bar & Top Bar** — Capsule-style glass bottom bar (*Local*, *Folders*, *Statuses*, *Settings*) and matching floating glass top bar with live backdrop blur on Android 12+ (automatically pauses in Battery Saver). Customize **blur strength**, **transparency**, **distance from bottom (0–48 dp)**, **bar width (60%–100%)**, and **toolbar offset (0–48 dp)**.
-- **Glass Pop-ups & Sheets** — Menus, dialogs, and the 9-category Settings sheet blur the screen behind them only while open, with configurable **blur strength**, **transparency**, and on/off toggle.
+- **Glass Pop-ups & Sheets** — Menus, dialogs, and the 10-category Settings sheet blur the screen behind them only while open, with configurable **blur strength**, **transparency**, and on/off toggle.
 - **3 Theme Modes** — **Day**, **Dark**, and true-black **AMOLED** (designed to save power on OLED displays).
 - **3 Dynamic Colour Sources** — Choose between the built-in **App colours**, **Material You** (Android 12+ system dynamic palette), or **Wallpaper** (extracts a custom Material 3 accent scheme directly from your chosen app background photo).
 - **Custom Background Photo & Font** — Set any image from your phone as the app wallpaper with adjustable **photo dimming (0–100%)**, adjust global **corner radius (0–32 dp)**, and load any custom `.ttf` font.
@@ -246,7 +278,7 @@ app/src/main/java/com/example/
     ├── status/              # WhatsApp / WhatsApp Business Status Saver
     ├── hidden/              # Two-finger swipe-down hidden videos vault
     ├── history/             # Watch history screen
-    ├── settings/            # 9-category glass SettingsSheet & Security dialogs
+    ├── settings/            # 10-category glass SettingsSheet, BackgroundPicker, SupportPage & Security dialogs
     ├── lock/                # Lock screen & BiometricPrompt integration
     ├── tutorial/            # 12-step first-run interactive tour
     ├── common/              # Glass, GlassPill, GlassIcon, AppBackground, NewDot, PrefetchThumbs, TrackScroll

@@ -6,22 +6,22 @@ Source: `app/src/main/java/com/example/player/`
 <table>
   <tr>
     <td align="center" width="50%">
-      <img src="assets/screenshots/player-controls.jpg" alt="Player HUD" width="420" /><br />
-      <sub>Fullscreen HUD & Squiggly Seek Bar</sub>
+      <img src="assets/screenshots/player-controls.webp" alt="Player HUD" width="420" /><br />
+      <sub>Fullscreen HUD &amp; Squiggly Seek Bar</sub>
     </td>
     <td align="center" width="50%">
-      <img src="assets/screenshots/player-filters.jpg" alt="Filters and Auto Enhance" width="420" /><br />
-      <sub>Auto Enhance & 15 GPU Colour Filters</sub>
+      <img src="assets/screenshots/player-filters.webp" alt="Filters and Auto Enhance" width="420" /><br />
+      <sub>Auto Enhance &amp; 15 GPU Colour Filters</sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="50%">
-      <img src="assets/screenshots/player-queue.jpg" alt="Queue Panel" width="420" /><br />
-      <sub>Queue Panel & Auto Play Next</sub>
+      <img src="assets/screenshots/player-queue.webp" alt="Queue Panel" width="420" /><br />
+      <sub>Queue, Repeat &amp; Shuffle</sub>
     </td>
     <td align="center" width="50%">
-      <img src="assets/screenshots/player-audio-effects.jpg" alt="Audio Effects Panel" width="420" /><br />
-      <sub>Audio Effects, 200% Boost & 3D Audio</sub>
+      <img src="assets/screenshots/player-audio-effects.webp" alt="Audio Effects Panel" width="420" /><br />
+      <sub>Audio Effects, 200% Boost &amp; 3D Audio</sub>
     </td>
   </tr>
 </table>
