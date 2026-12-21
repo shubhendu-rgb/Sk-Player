@@ -30,11 +30,10 @@
 
 <div align="center">
   <sub><b>Sk Player v9.6</b> &nbsp;•&nbsp; <b>Android 7.0+</b> &nbsp;•&nbsp; <b>Full &amp; Lite Editions</b> &nbsp;•&nbsp; <b>Zero Ads · Open Source</b></sub><br />
-  <sub>⬅️ <i>Swipe left / right to browse all 12 screenshots like Google Play Store · Tap any card to expand</i> ➡️</sub>
 </div>
 
 <div align="center">
-<table>
+
   <tr>
     <td align="center" valign="middle">
       <b>Videos&nbsp;Library</b><br /><br />
