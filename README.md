@@ -28,76 +28,13 @@
 
 ## Screenshots
 
-<div align="center">
-  <sub><b>Sk Player v9.6</b> &nbsp;•&nbsp; <b>Android 7.0+</b> &nbsp;•&nbsp; <b>Full &amp; Lite Editions</b> &nbsp;•&nbsp; <b>Zero Ads · Open Source</b></sub><br />
-</div>
+### App UI
 
-<div align="center">
+<pre><img src="assets/screenshots/local-videos.webp" alt="Local Videos Library" width="195" />  <img src="assets/screenshots/folders-tab.webp" alt="Folders, Favourites and Sub-Navigation" width="195" />  <img src="assets/screenshots/playlists-series.webp" alt="Playlists and Auto Web Series Detection" width="195" />  <img src="assets/screenshots/network-iptv.webp" alt="IPTV Playlists and Saved Channels" width="195" />  <img src="assets/screenshots/network-dialog.webp" alt="Frosted Glass Network Stream Dialog" width="195" />  <img src="assets/screenshots/watch-history.webp" alt="Watch History Screen" width="195" />  <img src="assets/screenshots/statuses-tab.webp" alt="WhatsApp and WhatsApp Business Status Saver" width="195" />  <img src="assets/screenshots/settings-glass.webp" alt="Frosted Glass Settings Sheet" width="195" /></pre>
 
-  <tr>
-    <td align="center" valign="middle">
-      <b>Videos&nbsp;Library</b><br /><br />
-      <img src="assets/screenshots/local-videos.webp" alt="Local Videos Library" width="195" /><br /><br />
-      <sub>Glass&nbsp;UI,&nbsp;wallpaper&nbsp;&amp;&nbsp;Quick&nbsp;Resume</sub>
-    </td>
-    <td align="center" valign="middle">
-      <b>Folders&nbsp;&amp;&nbsp;Favourites</b><br /><br />
-      <img src="assets/screenshots/folders-tab.webp" alt="Folders, Favourites and Sub-Navigation" width="195" /><br /><br />
-      <sub>Pinned&nbsp;Favourites&nbsp;&amp;&nbsp;rearrange</sub>
-    </td>
-    <td align="center" valign="middle">
-      <b>Playlists&nbsp;&amp;&nbsp;Series</b><br /><br />
-      <img src="assets/screenshots/playlists-series.webp" alt="Playlists and Auto Web Series Detection" width="195" /><br /><br />
-      <sub>Auto&nbsp;detect&nbsp;Web&nbsp;Series&nbsp;episodes</sub>
-    </td>
-    <td align="center" valign="middle">
-      <b>IPTV&nbsp;&amp;&nbsp;Network</b><br /><br />
-      <img src="assets/screenshots/network-iptv.webp" alt="IPTV Playlists and Saved Channels" width="195" /><br /><br />
-      <sub>11,500+&nbsp;channels&nbsp;&amp;&nbsp;offline&nbsp;cache</sub>
-    </td>
-    <td align="center" valign="middle">
-      <b>Quick&nbsp;Stream&nbsp;Opener</b><br /><br />
-      <img src="assets/screenshots/network-dialog.webp" alt="Frosted Glass Network Stream Dialog" width="195" /><br /><br />
-      <sub>HTTP,&nbsp;RTSP,&nbsp;IPTV&nbsp;&amp;&nbsp;YouTube&nbsp;links</sub>
-    </td>
-    <td align="center" valign="middle">
-      <b>Watch&nbsp;History</b><br /><br />
-      <img src="assets/screenshots/watch-history.webp" alt="Watch History Screen" width="195" /><br /><br />
-      <sub>Smart&nbsp;&gt;5m&nbsp;resume&nbsp;&amp;&nbsp;stream&nbsp;history</sub>
-    </td>
-    <td align="center" valign="middle">
-      <b>Status&nbsp;Saver</b><br /><br />
-      <img src="assets/screenshots/statuses-tab.webp" alt="WhatsApp and WhatsApp Business Status Saver" width="195" /><br /><br />
-      <sub>Browse&nbsp;&amp;&nbsp;save&nbsp;WhatsApp&nbsp;statuses</sub>
-    </td>
-    <td align="center" valign="middle">
-      <b>Glass&nbsp;Settings</b><br /><br />
-      <img src="assets/screenshots/settings-glass.webp" alt="Frosted Glass Settings Sheet" width="195" /><br /><br />
-      <sub>Blur&nbsp;across&nbsp;10&nbsp;settings&nbsp;categories</sub>
-    </td>
-    <td align="center" valign="middle">
-      <b>Modern&nbsp;Player&nbsp;HUD</b><br /><br />
-      <img src="assets/screenshots/player-controls.webp" alt="Video Player Controls and Squiggly Seek Bar" width="415" /><br /><br />
-      <sub>Squiggly&nbsp;seek&nbsp;bar,&nbsp;tracks,&nbsp;subtitles,&nbsp;favourites,&nbsp;filters,&nbsp;queue&nbsp;&amp;&nbsp;PiP</sub>
-    </td>
-    <td align="center" valign="middle">
-      <b>Auto&nbsp;Enhance&nbsp;&amp;&nbsp;15&nbsp;Colour&nbsp;Filters</b><br /><br />
-      <img src="assets/screenshots/player-filters.webp" alt="Auto Enhance and 15 Video Colour Filters" width="415" /><br /><br />
-      <sub>GPU&nbsp;contrast,&nbsp;colour&nbsp;&amp;&nbsp;Android&nbsp;13+&nbsp;sharpening&nbsp;stacked&nbsp;with&nbsp;15&nbsp;presets</sub>
-    </td>
-    <td align="center" valign="middle">
-      <b>Queue,&nbsp;Repeat&nbsp;&amp;&nbsp;Shuffle</b><br /><br />
-      <img src="assets/screenshots/player-queue.webp" alt="Interactive Playback Queue Panel" width="415" /><br /><br />
-      <sub>Frosted&nbsp;thumbnail-tinted&nbsp;panel&nbsp;with&nbsp;live&nbsp;queue&nbsp;counter&nbsp;&amp;&nbsp;instant&nbsp;jump</sub>
-    </td>
-    <td align="center" valign="middle">
-      <b>Audio&nbsp;Effects&nbsp;&amp;&nbsp;200%&nbsp;Boost</b><br /><br />
-      <img src="assets/screenshots/player-audio-effects.webp" alt="Audio Effects, 200% Volume Boost, Equalizer, Bass Boost and 3D Audio" width="415" /><br /><br />
-      <sub>Loudness&nbsp;booster,&nbsp;multi-band&nbsp;Equalizer,&nbsp;Bass&nbsp;Boost&nbsp;&amp;&nbsp;3D&nbsp;Virtualizer</sub>
-    </td>
-  </tr>
-</table>
-</div>
+### Player UI
+
+<pre><img src="assets/screenshots/player-controls.webp" alt="Video Player Controls and Squiggly Seek Bar" width="415" />  <img src="assets/screenshots/player-filters.webp" alt="Auto Enhance and 15 Video Colour Filters" width="415" />  <img src="assets/screenshots/player-queue.webp" alt="Interactive Playback Queue Panel" width="415" />  <img src="assets/screenshots/player-audio-effects.webp" alt="Audio Effects, 200% Volume Boost, Equalizer, Bass Boost and 3D Audio" width="415" /></pre>
 
 ---
 
