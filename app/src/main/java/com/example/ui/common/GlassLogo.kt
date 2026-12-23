@@ -1,5 +1,10 @@
 package com.example.ui.common
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.Alignment
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -22,6 +27,10 @@ fun GlassLogo(modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     val light = scheme.surface.luminance() > 0.5f
     val tint = scheme.primary
+    if (!LocalGlass.current.theme) {
+        Box(modifier.background(tint, CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.PlayArrow, null, tint = scheme.onPrimary) }
+        return
+    }
     Box(modifier.drawWithCache {
         val w = size.width
         val end = Offset(w, w)

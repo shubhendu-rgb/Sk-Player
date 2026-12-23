@@ -47,11 +47,11 @@ import com.example.core.settings.Settings
  * in battery saver. On older phones, or when the system blur is off, the pop-up falls back to a more solid tint.
  */
 @Immutable
-data class GlassStyle(val enabled: Boolean, val blur: Float, val transparency: Float)
+data class GlassStyle(val enabled: Boolean, val blur: Float, val transparency: Float, val theme: Boolean = true)
 
 val LocalGlass = compositionLocalOf { GlassStyle(true, 0.6f, 0.35f) }
 
-fun Settings.glass() = GlassStyle(glassOn, glassBlur, glassTransparency)
+fun Settings.glass() = GlassStyle(glassTheme && glassOn, glassBlur, glassTransparency, glassTheme)
 
 /** True when this phone can blur what is behind a window right now. */
 fun crossWindowBlurSupported(context: Context): Boolean {
@@ -151,7 +151,7 @@ fun GlassDialog(onDismiss: () -> Unit, content: @Composable () -> Unit) {
                 shape = MaterialTheme.shapes.extraLarge, // follows the Corner radius setting (28 dp at the default 20)
                 color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = alpha),
                 tonalElevation = 0.dp,
-                border = androidx.compose.foundation.BorderStroke(
+                border = if (!g.theme) null else androidx.compose.foundation.BorderStroke(
                     1.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.40f), Color.White.copy(alpha = 0.08f)))
                 ),
                 content = content,

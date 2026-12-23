@@ -1,5 +1,6 @@
 package com.example.ui.settings
 
+import androidx.compose.foundation.layout.height
 import com.example.ui.common.GlassSlider
 import com.example.ui.common.glassCard
 import com.example.ui.common.bouncy
@@ -167,7 +168,7 @@ fun SettingsSheet(
     GlassSheet(onDismiss, skipPartiallyExpanded = true) {
         BackHandler(enabled = page != null) { page = null }
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.92f)) {
-            Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 8.dp, end = 16.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (page != null) IconButton({ page = null }) { Icon(Icons.Rounded.ArrowBack, "Back to settings") } else Box(Modifier.size(16.dp))
                 Text(page?.title ?: "Settings", fontSize = 22.sp, fontWeight = FontWeight.Bold)
             }
@@ -183,7 +184,7 @@ fun SettingsSheet(
                         Cat.PLAYER -> PlayerPage(settings, store)
                         Cat.SUBTITLES -> SubtitlesPage(settings, store)
                         Cat.SECURITY -> SecurityPage(settings, store, activity, { pinFlow = it }, { secretOpen = true }, { needLock = true })
-                        Cat.STORAGE -> StoragePage({ confirmCache = true }, { confirmHistory = true }, { export.launch("sk-player-backup.json") }, { importer.launch(arrayOf("application/json", "*/*")) })
+                        Cat.STORAGE -> StoragePage(backup, { confirmCache = true }, { confirmHistory = true }, { export.launch("sk-player-backup.json") }, { importer.launch(arrayOf("application/json", "*/*")) })
                         Cat.SUPPORT -> SupportPage()
                         Cat.ABOUT -> AboutPage(context, { about = true }, { store.update { it.copy(tutorialDone = false) }; onDismiss() }, { whatsNew = true }) { info -> if (info == null) toast("Could not load update information. Check your internet connection.") else update = info }
                     }
@@ -274,6 +275,9 @@ private fun NavBarPage(settings: Settings, store: SettingsStore) {
 private fun GlassPage(settings: Settings, store: SettingsStore) {
     val context = LocalContext.current
     val supported = remember { crossWindowBlurSupported(context) }
+    ToggleRow("Glass theme", settings.glassTheme) { v -> store.update { it.copy(glassTheme = v) } }
+    Hint("Turn off for the normal, solid Material look everywhere outside the player.")
+    if (!settings.glassTheme) return
     ToggleRow("Glass blur", settings.glassOn) { v -> store.update { it.copy(glassOn = v) } }
     Hint("Blurs the app behind selection options, menus and this settings panel. It only runs while one of them is open, so it uses nothing the rest of the time.")
     if (!supported) Hint("Your phone's system blur is not available right now (Android 11 or older, or battery saver / blur turned off in system settings). Pop-ups use a more solid glass instead.")
@@ -363,7 +367,7 @@ private fun SecurityPage(
 }
 
 @Composable
-private fun StoragePage(clearCache: () -> Unit, clearHistory: () -> Unit, exportData: () -> Unit, importData: () -> Unit) {
+private fun StoragePage(backup: Backup, clearCache: () -> Unit, clearHistory: () -> Unit, exportData: () -> Unit, importData: () -> Unit) {
     Label("Clear")
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilledTonalButton(clearCache) { Text("Clear Cache") }
@@ -374,6 +378,16 @@ private fun StoragePage(clearCache: () -> Unit, clearHistory: () -> Unit, export
         FilledTonalButton(exportData) { Text("Export Data") }
         FilledTonalButton(importData) { Text("Import Data") }
     }
+    val context = LocalContext.current
+    var auto by remember { mutableStateOf(backup.autoTarget != null) }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null && runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }.isSuccess) {
+            backup.autoTarget = uri
+            auto = true
+        }
+    }
+    ToggleRow("Auto backup", auto) { on -> if (on) pick.launch("sk-player-auto-backup.json") else { backup.autoTarget = null; auto = false } }
+    Hint("Pick a file once and it is rewritten after every settings change.")
     Hint("A backup holds your settings, playlists, history and saved streams. The lock code is never included.")
 }
 

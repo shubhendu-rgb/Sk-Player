@@ -67,6 +67,10 @@ import kotlin.math.sin
 /** Toggle squash: the thumb stretches while it travels, squashes a little when it lands, and widens while pressed. */
 @Composable
 fun SquashSwitch(checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    if (!LocalGlass.current.theme) {
+        androidx.compose.material3.Switch(checked, onChange, modifier)
+        return
+    }
     val scheme = MaterialTheme.colorScheme
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()

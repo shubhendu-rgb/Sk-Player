@@ -31,7 +31,7 @@ fun AppBackground(settings: Settings, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxSize().background(base)) {
         val scheme = MaterialTheme.colorScheme
         // still mesh gradient: three soft colour pools, drawn once and never animated
-        if (settings.wallpaperUri.isNullOrBlank()) Box(Modifier.fillMaxSize().drawWithCache {
+        if (settings.glassTheme && settings.wallpaperUri.isNullOrBlank()) Box(Modifier.fillMaxSize().drawWithCache {
             val w = size.width
             val h = size.height
             val pools = listOf(scheme.primary to Offset(0f, h * 0.08f), scheme.tertiary to Offset(w, h * 0.45f), scheme.secondary to Offset(w * 0.2f, h))

@@ -172,6 +172,7 @@ import kotlin.math.abs
 @Composable
 fun AppRoot(activity: FragmentActivity, graph: AppGraph, externalItem: PlayItem?, onExternalConsumed: () -> Unit) {
     val settings by graph.settings.state.collectAsStateWithLifecycle()
+    androidx.compose.runtime.LaunchedEffect(Unit) { graph.backup.runAutoBackup() }
     SkTheme(settings) { CompositionLocalProvider(LocalGlass provides settings.glass()) {
         val vmf = remember { VmFactory(graph) }
         val playback: PlaybackViewModel = viewModel(factory = vmf)
@@ -329,10 +330,10 @@ private fun MainScreen(activity: FragmentActivity, graph: AppGraph, vmf: VmFacto
             }
             .twoFingerSwipeDown { showHidden = true }
     ) {
-        androidx.compose.runtime.LaunchedEffect(tab) { headerCollapse.floatValue = 0f }
+        androidx.compose.runtime.LaunchedEffect(tab) { navShrink.floatValue = 0f }
         // Everything the glass bars blur is in this box. The bars themselves are outside it (a bar must not blur itself).
         Box(
-            Modifier.fillMaxSize().onGloballyPositioned { sourceOrigin = it.positionInRoot() }.nestedScroll(headerScroll)
+            Modifier.fillMaxSize().onGloballyPositioned { sourceOrigin = it.positionInRoot() }.nestedScroll(navScroll)
                 .then(if (blurLive) Modifier.recordInto(layer) else Modifier)
         ) {
             AppBackground(settings)
@@ -373,9 +374,9 @@ private fun MainScreen(activity: FragmentActivity, graph: AppGraph, vmf: VmFacto
             modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding()
                 .padding(top = settings.toolbarOffset.dp + 6.dp, start = 12.dp, end = 12.dp).fillMaxWidth().height(headerHeight),
         )
-        Dock(tab, settings, navGlass, navTint, ::go, onSettings = { settingsOpen = true }, Modifier.align(Alignment.BottomCenter))
+        Dock(tab, settings, navGlass, navTint, ::go, onSettings = { settingsOpen = true }, Modifier.align(Alignment.BottomCenter).shrinkOnScroll())
         if (tab == Tab.FOLDERS) FoldersPill(foldersNav, settings, navGlass, navTint, onChanged = { selection.clear(); closeSearch() },
-            Modifier.align(Alignment.BottomCenter))
+            Modifier.align(Alignment.BottomCenter).shrinkOnScroll(12.dp))
     }
 
     if (sortOpen) FolderSortSheet(settings.folderSort, onPick = { lib.setFolderSort(it) }, onDismiss = { sortOpen = false })
@@ -431,23 +432,23 @@ private class FolderHeader(val name: String, val subtitle: String, val canSort: 
  * The top bar, in the same glass as the bottom bar. It changes with the situation:
  * selecting videos, searching, being inside a folder, or the normal tab title with its icons.
  */
-// 0 = tall header, 1 = collapsed. Read only while drawing, so scrolling causes no recomposition.
-private val headerCollapse = androidx.compose.runtime.mutableFloatStateOf(0f)
+// 0 = full size nav bar, 1 = small. Read only while drawing, so scrolling causes no recomposition.
+private val navShrink = androidx.compose.runtime.mutableFloatStateOf(0f)
 
-private val headerScroll = object : NestedScrollConnection {
+private val navScroll = object : NestedScrollConnection {
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-        headerCollapse.floatValue = if (available.y > 0f) 0f else (headerCollapse.floatValue - consumed.y / 300f).coerceIn(0f, 1f)
+        navShrink.floatValue = if (available.y > 0f) 0f else (navShrink.floatValue - consumed.y / 300f).coerceIn(0f, 1f)
         return Offset.Zero
     }
 }
 
-private fun Modifier.collapsing() = graphicsLayer {
-    val c = headerCollapse.floatValue
-    val s = 1f - 0.2f * c
-    scaleX = s
-    scaleY = s
-    translationY = 6.dp.toPx() * c
-    transformOrigin = TransformOrigin(0f, 0.5f)
+// [drop] moves the folders pill down so it stays snug above the smaller bar
+private fun Modifier.shrinkOnScroll(drop: androidx.compose.ui.unit.Dp = 0.dp) = graphicsLayer {
+    val c = navShrink.floatValue
+    scaleX = 1f - 0.2f * c
+    scaleY = 1f - 0.2f * c
+    translationY = drop.toPx() * c
+    transformOrigin = TransformOrigin(0.5f, 1f)
 }
 
 @Composable
@@ -478,9 +479,9 @@ private fun GlassHeader(
                     }
                     folder != null -> {
                         IconButton(onFolderBack, btn) { Icon(Icons.Rounded.ArrowBack, "Return to Folders List") }
-                        Column(Modifier.weight(1f).padding(start = 2.dp).collapsing()) {
+                        Column(Modifier.weight(1f).padding(start = 2.dp)) {
                             Text(folder.name, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(folder.subtitle, fontSize = 10.sp, color = scheme.onSurface.copy(alpha = 0.65f), modifier = Modifier.graphicsLayer { alpha = 1f - headerCollapse.floatValue }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(folder.subtitle, fontSize = 10.sp, color = scheme.onSurface.copy(alpha = 0.65f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         IconButton(onOpenSearch, searchBtn) { Icon(Icons.Rounded.Search, "Search") }
                         if (folder.canSort) IconButton(onSort, btn) { Icon(Icons.Rounded.Sort, "Sort videos") }
@@ -489,7 +490,7 @@ private fun GlassHeader(
                         GlassLogo(Modifier.padding(start = 4.dp).size(38.dp))
                         Text(
                             when (tab) { Tab.LOCAL -> "Videos"; Tab.FOLDERS -> "Folders"; Tab.STATUSES -> "Statuses" },
-                            Modifier.weight(1f).padding(start = 12.dp).collapsing(), fontSize = 23.sp, fontWeight = FontWeight.Bold, maxLines = 1
+                            Modifier.weight(1f).padding(start = 12.dp), fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1
                         )
                         if (searchable) IconButton(onOpenSearch, searchBtn) { Icon(Icons.Rounded.Search, "Search") }
                         if (tab == Tab.STATUSES) {

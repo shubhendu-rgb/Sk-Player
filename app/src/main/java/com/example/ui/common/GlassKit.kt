@@ -18,7 +18,10 @@ import kotlin.math.*
 /** Light catching a glass edge: bright top-left, nearly clear in the middle, a glint bottom-right. */
 val SpecularRim = Brush.linearGradient(listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.08f), Color.White.copy(alpha = 0.06f), Color.White.copy(alpha = 0.30f)))
 
-fun Modifier.glassCard(shape: Shape, fill: Color) = clip(shape).background(fill).border(1.dp, SpecularRim, shape)
+fun Modifier.glassCard(shape: Shape, fill: Color): Modifier = composed {
+    if (LocalGlass.current.theme) clip(shape).background(fill).border(1.dp, SpecularRim, shape)
+    else clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+}
 
 /** Shrinks a little while held and springs back. Only animates during a touch. */
 fun Modifier.bouncy(source: InteractionSource): Modifier = composed {
@@ -31,6 +34,10 @@ fun Modifier.bouncy(source: InteractionSource): Modifier = composed {
 @Composable
 fun GlassSlider(value: Float, onChange: (Float) -> Unit, range: ClosedFloatingPointRange<Float>, enabled: Boolean) {
     val scheme = MaterialTheme.colorScheme
+    if (!LocalGlass.current.theme) {
+        Slider(value, onChange, enabled = enabled, valueRange = range)
+        return
+    }
     Slider(
         value, onChange, enabled = enabled, valueRange = range,
         thumb = { Box(Modifier.size(24.dp).glassCard(CircleShape, Color.White.copy(alpha = 0.85f))) },

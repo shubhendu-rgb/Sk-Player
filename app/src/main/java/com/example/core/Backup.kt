@@ -1,5 +1,10 @@
 package com.example.core
 
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import android.content.Context
 import android.net.Uri
 import com.example.core.db.Playlist
@@ -16,6 +21,26 @@ import kotlinx.coroutines.withContext
 class Backup(private val context: Context, private val repo: Repository) {
     private val gson = Gson()
     private val dao get() = repo.db.dao()
+
+    private val prefs = context.getSharedPreferences("sk_auto_backup", Context.MODE_PRIVATE)
+    private val target = MutableStateFlow(prefs.getString("uri", null))
+
+    /** The file auto backup writes to, or null when it is off. */
+    var autoTarget: Uri?
+        get() = target.value?.let(Uri::parse)
+        set(value) {
+            target.value = value?.toString()
+            prefs.edit().putString("uri", target.value).apply()
+        }
+
+    /** Writes once when turned on, then 2 s after the last settings change. Idle the rest of the time. */
+    suspend fun runAutoBackup() {
+        combine(target, repo.settings.state) { uri, s -> uri to s }.distinctUntilChanged().collectLatest { (uri, _) ->
+            if (uri == null) return@collectLatest
+            delay(2000)
+            export(Uri.parse(uri))
+        }
+    }
 
     private class Bundle(
         val version: Int = 1,

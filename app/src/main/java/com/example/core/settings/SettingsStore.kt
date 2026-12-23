@@ -155,6 +155,7 @@ class SettingsStore(context: Context) {
             tutorialDone = p.getBoolean("tutorial_done", d.tutorialDone),
             lastSeenVersion = p.getInt("last_seen_version", d.lastSeenVersion),
             libraryBaselineMs = p.getLong("library_baseline", d.libraryBaselineMs),
+            glassTheme = p.getBoolean("glass_theme", d.glassTheme),
             glassOn = p.getBoolean("glass_on", d.glassOn),
             glassBlur = p.getFloat("glass_blur", d.glassBlur),
             glassTransparency = p.getFloat("glass_transparency", d.glassTransparency),
@@ -222,6 +223,7 @@ class SettingsStore(context: Context) {
             .putBoolean("tutorial_done", s.tutorialDone)
             .putInt("last_seen_version", s.lastSeenVersion)
             .putLong("library_baseline", s.libraryBaselineMs)
+            .putBoolean("glass_theme", s.glassTheme)
             .putBoolean("glass_on", s.glassOn)
             .putFloat("glass_blur", s.glassBlur)
             .putFloat("glass_transparency", s.glassTransparency)

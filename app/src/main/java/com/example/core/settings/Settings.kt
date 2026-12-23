@@ -53,6 +53,7 @@ data class Settings(
     val tutorialDone: Boolean = false,
     val lastSeenVersion: Int = 0,           // versionCode whose "What's new" was shown (0 = never)
     val libraryBaselineMs: Long = 0L,       // videos added after this moment count as "new" until they are played
+    val glassTheme: Boolean = true,
     val glassOn: Boolean = true,
     val glassBlur: Float = 0.6f,
     val glassTransparency: Float = 0.35f,

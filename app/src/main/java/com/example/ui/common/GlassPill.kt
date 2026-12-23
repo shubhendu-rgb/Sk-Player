@@ -59,6 +59,10 @@ fun GlassSurface(
     content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
+    if (!LocalGlass.current.theme) {
+        Box(modifier.clip(shape).background(scheme.surfaceContainerHigh), content = content)
+        return
+    }
     var origin by remember { mutableStateOf(Offset.Zero) }
     val rim = SpecularRim
     Box(modifier.onGloballyPositioned { origin = it.positionInRoot() }.clip(shape).border(1.dp, rim, shape)) {
