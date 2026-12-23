@@ -1,5 +1,6 @@
 package com.example.player
 
+import com.example.ui.common.LiquidHeart
 import android.content.Intent
 import android.graphics.Paint
 import android.net.Uri
@@ -46,8 +47,6 @@ import androidx.compose.material.icons.rounded.StayCurrentLandscape
 import androidx.compose.material.icons.rounded.StayCurrentPortrait
 import androidx.compose.material.icons.rounded.Audiotrack
 import androidx.compose.material.icons.rounded.Equalizer
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.MoreVert
@@ -216,6 +215,10 @@ fun PlayerScreen(
             delay(3500); session.controlsVisible = false
         }
     }
+    // a failed video shows only the error card: controls, pop-ups and panels are put away
+    LaunchedEffect(session.error) {
+        if (session.error != null) { session.controlsVisible = false; session.panel = Panel.NONE; session.clearHud() }
+    }
     LaunchedEffect(session.hud) { if (session.hud != null) { delay(900); session.clearHud() } }
     LaunchedEffect(settings.autoRotate) { session.applyOrientation() }
 
@@ -279,6 +282,7 @@ fun PlayerScreen(
         }
 
         if (!session.inPip) {
+            val failed = session.error != null
             // ---- gestures ----
             Box(
                 Modifier.fillMaxSize().playerGestures(
@@ -315,10 +319,10 @@ fun PlayerScreen(
                 )
             )
 
-            if (session.isBuffering && !session.ended) CircularProgressIndicator(Modifier.align(Alignment.Center).size(44.dp), color = design.accent)
+            if (session.isBuffering && !session.ended && !failed) CircularProgressIndicator(Modifier.align(Alignment.Center).size(44.dp), color = design.accent)
 
-            ScrubOverlay(session, design)
-            session.hud?.let { h -> if (!session.scrubbing) HudBubble(h.text, Modifier.align(Alignment.Center).offset(y = (-80).dp)) }
+            if (!failed) ScrubOverlay(session, design)
+            session.hud?.let { h -> if (!session.scrubbing && !failed) HudBubble(h.text, Modifier.align(Alignment.Center).offset(y = (-80).dp)) }
 
             session.error?.let { msg ->
                 Column(Modifier.align(Alignment.Center).clip(RoundedCornerShape(20.dp)).background(Color(0xCC000000)).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -331,7 +335,7 @@ fun PlayerScreen(
                 }
             }
 
-            if (session.controlsVisible) {
+            if (session.controlsVisible && !failed) {
                 if (session.locked) {
                     Box(Modifier.fillMaxSize()) {
                         CtrlButton(Icons.Rounded.Lock, "Unlock screen", design, Modifier.align(Alignment.CenterEnd).padding(24.dp)) { session.toggleLock(); interaction++ }
@@ -342,7 +346,7 @@ fun PlayerScreen(
             }
 
             val close = { session.panel = Panel.NONE }
-            androidx.compose.runtime.CompositionLocalProvider(LocalPlayerThumb provides (session.item?.uri ?: item.uri)) { when (session.panel) {
+            if (!failed) androidx.compose.runtime.CompositionLocalProvider(LocalPlayerThumb provides (session.item?.uri ?: item.uri)) { when (session.panel) {
                 Panel.NONE -> Unit
                 Panel.MORE -> MorePanel(session, settings, settingsStore, design, onShare = { shareFrom(session, context) }, onClose = close)
                 Panel.SPEED -> SpeedPanel(session, design, close)
@@ -458,11 +462,7 @@ private fun androidx.compose.foundation.layout.BoxScope.Controls(
         CtrlButton(Icons.Rounded.Audiotrack, "Tracks", d) { touched(); s.togglePanel(Panel.TRACKS) }
         CtrlButton(Icons.Rounded.Subtitles, "Subtitles", d) { touched(); s.togglePanel(Panel.SUBTITLES) }
         if (!live) Box(Modifier.size(44.dp).clip(d.buttonShape).background(d.buttonBg).clickable { touched(); s.item?.let { v -> s.onToggleFavoriteCallback?.invoke(v, s.durationMs) } }, contentAlignment = Alignment.Center) {
-            Icon(
-                if (s.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                if (s.isFavorite) "Remove from favourites" else "Add to favourites",
-                tint = if (s.isFavorite) Color(0xFFFF5C7A) else Color.White, modifier = Modifier.size(24.dp),
-            )
+            LiquidHeart(s.isFavorite, if (s.isFavorite) "Remove from favourites" else "Add to favourites")
         }
         CtrlButton(Icons.Rounded.Equalizer, "Audio effects", d) { touched(); s.togglePanel(Panel.EFFECTS) }
         CtrlButton(Icons.Rounded.MoreVert, "More", d) { touched(); s.togglePanel(Panel.MORE) }

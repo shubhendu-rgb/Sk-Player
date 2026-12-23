@@ -1,5 +1,12 @@
 package com.example.ui.app
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.positionInParent
+import com.example.ui.common.SearchRevealShape
 import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.BackHandler
@@ -428,9 +435,14 @@ private fun GlassHeader(
 ) {
     val scheme = MaterialTheme.colorScheme
     val btn = Modifier.size(42.dp)
+    // Search expand: 0 = normal toolbar, 1 = the search field fills the bar
+    val searching = searchOpen && !selection.active
+    val open by animateFloatAsState(if (searching) 1f else 0f, tween(280, easing = FastOutSlowInEasing), label = "search")
+    var searchX by remember { mutableFloatStateOf(-1f) }
+    val searchBtn = btn.onGloballyPositioned { searchX = it.positionInParent().x + it.size.width / 2f }
     GlassSurface(modifier, tint, glass) {
         androidx.compose.runtime.CompositionLocalProvider(LocalContentColor provides scheme.onSurface) {
-            Row(Modifier.fillMaxSize().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (!searching || open < 1f) Row(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - open }.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 when {
                     selection.active -> {
                         // while videos are selected, the selection tools take the place of the toolbar
@@ -439,14 +451,13 @@ private fun GlassHeader(
                         IconButton({ selection.selectAll(selection.visible) }, btn) { Icon(Icons.Rounded.SelectAll, "Select all") }
                         IconButton({ selection.actionsRequested = true }, btn) { Icon(Icons.Rounded.Tune, "Actions") }
                     }
-                    searchOpen -> SearchField(query, if (folder != null) "Search in ${folder.name}" else if (tab == Tab.FOLDERS) "Search folders and videos" else "Search videos", onQuery, onCloseSearch)
                     folder != null -> {
                         IconButton(onFolderBack, btn) { Icon(Icons.Rounded.ArrowBack, "Return to Folders List") }
                         Column(Modifier.weight(1f).padding(start = 2.dp)) {
                             Text(folder.name, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(folder.subtitle, fontSize = 10.sp, color = scheme.onSurface.copy(alpha = 0.65f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        IconButton(onOpenSearch, btn) { Icon(Icons.Rounded.Search, "Search") }
+                        IconButton(onOpenSearch, searchBtn) { Icon(Icons.Rounded.Search, "Search") }
                         if (folder.canSort) IconButton(onSort, btn) { Icon(Icons.Rounded.Sort, "Sort videos") }
                     }
                     else -> {
@@ -459,7 +470,7 @@ private fun GlassHeader(
                             when (tab) { Tab.LOCAL -> "Videos"; Tab.FOLDERS -> "Folders"; Tab.STATUSES -> "Statuses" },
                             Modifier.weight(1f).padding(start = 12.dp), fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1
                         )
-                        if (searchable) IconButton(onOpenSearch, btn) { Icon(Icons.Rounded.Search, "Search") }
+                        if (searchable) IconButton(onOpenSearch, searchBtn) { Icon(Icons.Rounded.Search, "Search") }
                         if (tab == Tab.STATUSES) {
                             IconButton(onStatusInfo, btn) { Icon(Icons.Rounded.Info, "Status saver info") }
                             IconButton(onRefresh, btn) { Icon(Icons.Rounded.Refresh, "Refresh statuses") }
@@ -469,16 +480,22 @@ private fun GlassHeader(
                     }
                 }
             }
+            if (!selection.active && (searching || open > 0f)) {
+                Row(Modifier.fillMaxSize().clip(SearchRevealShape(open, searchX)).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SearchField(query, if (folder != null) "Search in ${folder.name}" else if (tab == Tab.FOLDERS) "Search folders and videos" else "Search videos", searching, onQuery, onCloseSearch)
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun RowScope.SearchField(query: String, hint: String, onQuery: (String) -> Unit, onClose: () -> Unit) {
+private fun RowScope.SearchField(query: String, hint: String, active: Boolean, onQuery: (String) -> Unit, onClose: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() }; keyboard?.show() }
+    // while the capsule shrinks away the keyboard is already put down
+    LaunchedEffect(active) { if (active) { runCatching { focus.requestFocus() }; keyboard?.show() } else keyboard?.hide() }
     IconButton(onClose, Modifier.size(42.dp)) { Icon(Icons.Rounded.ArrowBack, "Close search") }
     Box(Modifier.weight(1f).padding(horizontal = 4.dp), contentAlignment = Alignment.CenterStart) {
         if (query.isEmpty()) Text(hint, color = scheme.onSurface.copy(alpha = 0.55f), fontSize = 16.sp, maxLines = 1)

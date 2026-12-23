@@ -159,6 +159,9 @@ private fun VlcPlayerContent(
         if (controls && engine.isPlaying && !panel) { delay(3_500); controls = false }
     }
 
+    // a failed video shows only the error card
+    LaunchedEffect(engine.error) { if (engine.error != null) { controls = false; panel = false } }
+
     BackHandler { if (panel) panel = false else onClose() }
 
     Box(
@@ -196,7 +199,7 @@ private fun VlcPlayerContent(
             }
         }
 
-        if (controls && !panel) {
+        if (controls && !panel && engine.error == null) {
             // top: back, title, the panel
             Row(
                 Modifier.align(Alignment.TopCenter).fillMaxWidth()
@@ -244,7 +247,7 @@ private fun VlcPlayerContent(
             }
         }
 
-        if (panel) {
+        if (panel && engine.error == null) {
             Column(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = 420.dp)
                     .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))

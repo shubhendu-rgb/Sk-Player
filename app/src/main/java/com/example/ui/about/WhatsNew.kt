@@ -27,6 +27,16 @@ class Release(val code: Int, val name: String, val notes: List<String>)
 object Changelog {
     val releases = listOf(
         Release(
+            20, "9.7", listOf(
+                "New: switches stretch and squash as you toggle them.",
+                "New: deleting videos, statuses and playlists is now hold to confirm, so one stray tap deletes nothing.",
+                "New: the search bar opens out of the search button and closes back into it.",
+                "New: the favourite heart in the player fills with liquid.",
+                "New: the highlight on the bottom bars glides to the tab you tap.",
+                "Fixed: when a video has an error, the player controls are hidden so only the error message shows.",
+            )
+        ),
+        Release(
             19, "9.6", listOf(
                 "New: the VLC engine (libVLC) as a second player engine. A video the normal player cannot play (WMV, RealMedia, old AVI / MPEG and other formats) opens in it by itself. You can also start it in player > More > Play with VLC engine.",
                 "New: Audio sync in player > Tracks. Move the sound earlier or later when it does not match the picture.",

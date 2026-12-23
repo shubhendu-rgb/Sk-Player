@@ -1,5 +1,6 @@
 package com.example.ui.settings
 
+import com.example.ui.common.SquashSwitch
 import android.content.Context
 import android.net.Uri
 import android.os.Build
@@ -46,7 +47,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -453,6 +453,6 @@ private fun SliderRow(title: String, valueText: String, value: Float, range: Clo
 @Composable
 private fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f)); Switch(checked, onChange)
+        Text(label, Modifier.weight(1f)); SquashSwitch(checked, onChange)
     }
 }

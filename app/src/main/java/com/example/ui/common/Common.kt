@@ -84,10 +84,13 @@ fun EmptyState(icon: ImageVector, title: String, body: String = "", action: Stri
 }
 
 @Composable
-fun ConfirmDialog(title: String, text: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+fun ConfirmDialog(title: String, text: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit, hold: Boolean = false) {
     GlassAlertDialog(
         onDismissRequest = onDismiss, title = { Text(title) }, text = { Text(text) },
-        confirmButton = { TextButton({ onConfirm(); onDismiss() }) { Text(confirm) } },
+        confirmButton = {
+            if (hold) HoldToConfirmButton("Hold to ${confirm.lowercase()}", { onConfirm(); onDismiss() })
+            else TextButton({ onConfirm(); onDismiss() }) { Text(confirm) }
+        },
         dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
     )
 }

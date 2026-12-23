@@ -1,5 +1,8 @@
 package com.example.ui.common
 
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -91,6 +94,11 @@ fun GlassPill(
 ) {
     val scheme = MaterialTheme.colorScheme
     GlassSurface(modifier.height(height), tintAlpha, glass) {
+        val rects = remember { mutableStateMapOf<Int, Rect>() }
+        var barOrigin by remember { mutableStateOf(Offset.Zero) }
+        Box(Modifier.matchParentSize().onGloballyPositioned { barOrigin = it.positionInRoot() }) {
+            if (rects[selected] != null) PillGlide(rects, barOrigin, selected, scheme.onSurface.copy(alpha = 0.16f), Modifier.matchParentSize())
+        }
         Row(Modifier.fillMaxSize().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             items.forEachIndexed { i, item ->
                 val on = i == selected
@@ -100,8 +108,7 @@ fun GlassPill(
                     contentAlignment = Alignment.Center,
                 ) {
                     Row(
-                        Modifier.clip(CircleShape)
-                            .background(if (on) scheme.onSurface.copy(alpha = 0.16f) else Color.Transparent)
+                        Modifier.onGloballyPositioned { rects[i] = it.boundsInRoot() }.clip(CircleShape)
                             .padding(horizontal = if (showLabels) 14.dp else 20.dp, vertical = if (showLabels) 6.dp else 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {

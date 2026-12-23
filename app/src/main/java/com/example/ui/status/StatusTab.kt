@@ -156,7 +156,7 @@ fun StatusTab(
         }
     }
     renameFor?.let { s -> TextInputDialog("Rename", s.name.substringBeforeLast('.'), confirm = "Rename", onConfirm = { vm.rename(s, it) { ok -> if (!ok) toast("Could not rename") } }, onDismiss = { renameFor = null }) }
-    deleteFor?.let { s -> ConfirmDialog("Delete status", "Delete \"${s.name}\"?", "Delete", { vm.delete(s) { ok -> if (ok) com.example.ui.common.DeleteFeedback.play(context, settings) else toast("Could not delete") } }, { deleteFor = null }) }
+    deleteFor?.let { s -> ConfirmDialog("Delete status", "Delete \"${s.name}\"?", "Delete", { vm.delete(s) { ok -> if (ok) com.example.ui.common.DeleteFeedback.play(context, settings) else toast("Could not delete") } }, { deleteFor = null }, hold = true) }
 
     previewImage?.let { s ->
         Dialog({ previewImage = null }, DialogProperties(usePlatformDefaultWidth = false)) {

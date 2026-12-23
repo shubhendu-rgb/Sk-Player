@@ -195,7 +195,7 @@ fun VideoGrid(
     deleteList?.let { list ->
         ConfirmDialog("Delete", if (list.size == 1) "Delete \"${list[0].title}\" permanently?" else "Delete ${list.size} videos permanently?", "Delete",
             onConfirm = { actions.lib.delete(list) { ok -> selection.clear(); if (ok) com.example.ui.common.DeleteFeedback.play(context, settings) else toast("Some files could not be deleted. Grant All Storage Access.") } },
-            onDismiss = { deleteList = null })
+            onDismiss = { deleteList = null }, hold = true)
     }
     addList?.let { list ->
         AddToPlaylistDialog(playlists, onPick = { actions.playlists.addVideos(it, list); selection.clear(); toast("Added to playlist") },

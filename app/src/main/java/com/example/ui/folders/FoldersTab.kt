@@ -346,7 +346,7 @@ private fun PlaylistPage(actions: VideoActions) {
         }
     }
     if (creating) TextInputDialog("New List", hint = "Playlist name", confirm = "Create", onConfirm = { vm.create(it) }, onDismiss = { creating = false })
-    deleting?.let { p -> ConfirmDialog("Delete playlist", "Delete \"${p.name}\"? Your videos are not deleted.", "Delete", { vm.delete(p.id) }, { deleting = null }) }
+    deleting?.let { p -> ConfirmDialog("Delete playlist", "Delete \"${p.name}\"? Your videos are not deleted.", "Delete", { vm.delete(p.id) }, { deleting = null }, hold = true) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

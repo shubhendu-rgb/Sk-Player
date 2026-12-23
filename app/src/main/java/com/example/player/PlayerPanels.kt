@@ -1,5 +1,6 @@
 package com.example.player
 
+import com.example.ui.common.SquashSwitch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -66,7 +67,6 @@ import androidx.compose.material.icons.rounded.Remove
 import com.example.ui.common.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -104,7 +104,7 @@ private fun Section(title: String, d: DesignSpec, content: @Composable () -> Uni
 private fun ToggleRow(label: String, checked: Boolean, d: DesignSpec, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, color = d.onPanel, modifier = Modifier.weight(1f))
-        Switch(checked, onChange)
+        SquashSwitch(checked, onChange)
     }
 }
 
