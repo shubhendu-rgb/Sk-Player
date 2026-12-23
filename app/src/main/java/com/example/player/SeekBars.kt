@@ -178,18 +178,15 @@ fun CustomSeekBar(
                 // Wavy Played Track
                 val wavePath = Path()
                 for (x in 0..thumbX.toInt() step 5) {
-                    val dy = centerY + Math.sin(((x / frequency) * 2 * Math.PI - phase)).toFloat() * amplitude
+                    val dy = centerY + Math.sin(((x / frequency) * 2 * Math.PI - phase)).toFloat() * amplitude * ((thumbX - x) / 24.dp.toPx()).coerceIn(0f, 1f)
                     if (x == 0) wavePath.moveTo(x.toFloat(), dy) else wavePath.lineTo(x.toFloat(), dy)
                 }
-                if (thumbX > 0) {
-                    val endDy = centerY + Math.sin(((thumbX / frequency) * 2 * Math.PI - phase)).toFloat() * amplitude
-                    wavePath.lineTo(thumbX, endDy)
-                }
+                if (thumbX > 0) wavePath.lineTo(thumbX, centerY)
                 drawPath(wavePath, progressColor, style = Stroke(trackThickness, cap = StrokeCap.Round, join = StrokeJoin.Round))
 
-                // Straight Unplayed Track
-                val headY = centerY + Math.sin(((thumbX / frequency) * 2 * Math.PI - phase)).toFloat() * amplitude
-                drawLine(trackColor, Offset(thumbX, headY), Offset(drawWidth, centerY), trackThickness, StrokeCap.Round)
+                // the wave flattens into the head, so the head and the unplayed line never move up and down
+                val headY = centerY
+                drawLine(trackColor, Offset(thumbX, centerY), Offset(drawWidth, centerY), trackThickness, StrokeCap.Round)
 
                 // Thumb
                 drawCircle(progressColor, 6.dp.toPx() * thumbScale, Offset(thumbX, headY))

@@ -81,8 +81,8 @@ fun SquashSwitch(checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifi
     ) {
         val t = p.coerceIn(0f, 1f)
         val radius = CornerRadius(size.height / 2)
-        drawRoundRect(lerp(scheme.surfaceVariant, scheme.primary, t), cornerRadius = radius)
-        drawRoundRect(lerp(scheme.outline, scheme.primary, t), cornerRadius = radius, style = Stroke(1.5.dp.toPx()))
+        drawRoundRect(lerp(scheme.onSurface.copy(alpha = 0.12f), scheme.primary.copy(alpha = 0.75f), t), cornerRadius = radius)
+        drawRoundRect(SpecularRim, cornerRadius = radius, style = Stroke(1.dp.toPx()))
         // positive in mid travel (stretch), negative on the spring overshoot (squash)
         val k = sin(p * PI).toFloat().coerceIn(-0.35f, 1f)
         val base = (18.dp.toPx()) + 6.dp.toPx() * t
@@ -93,7 +93,7 @@ fun SquashSwitch(checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifi
         val to = size.width - from
         val cx = (from + (to - from) * p).coerceIn(w / 2 + 2.dp.toPx(), size.width - w / 2 - 2.dp.toPx())
         drawRoundRect(
-            lerp(scheme.outline, scheme.onPrimary, t),
+            lerp(scheme.onSurface.copy(alpha = 0.60f), Color.White.copy(alpha = 0.95f), t),
             topLeft = Offset(cx - w / 2, (size.height - h) / 2), size = Size(w, h),
             cornerRadius = CornerRadius(h / 2),
         )

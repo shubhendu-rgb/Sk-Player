@@ -1,5 +1,9 @@
 package com.example.ui.common
 
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,6 +29,15 @@ fun AppBackground(settings: Settings, modifier: Modifier = Modifier) {
     val base = MaterialTheme.colorScheme.background
     val context = LocalContext.current
     Box(modifier.fillMaxSize().background(base)) {
+        val scheme = MaterialTheme.colorScheme
+        // still mesh gradient: three soft colour pools, drawn once and never animated
+        if (settings.wallpaperUri.isNullOrBlank()) Box(Modifier.fillMaxSize().drawWithCache {
+            val w = size.width
+            val h = size.height
+            val pools = listOf(scheme.primary to Offset(0f, h * 0.08f), scheme.tertiary to Offset(w, h * 0.45f), scheme.secondary to Offset(w * 0.2f, h))
+                .map { (c, at) -> Brush.radialGradient(listOf(c.copy(alpha = 0.24f), Color.Transparent), center = at, radius = w) }
+            onDrawBehind { pools.forEach { drawRect(it) } }
+        })
         settings.wallpaperUri?.takeIf { it.isNotBlank() }?.let { path ->
             val request = remember(path) { ImageRequest.Builder(context).data(backgroundModel(path)).build() }
             AsyncImage(

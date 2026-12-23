@@ -1,5 +1,6 @@
 package com.example.player
 
+import com.example.ui.common.MorphingLoader
 import com.example.ui.common.LiquidHeart
 import android.content.Intent
 import android.graphics.Paint
@@ -319,10 +320,13 @@ fun PlayerScreen(
                 )
             )
 
-            if (session.isBuffering && !session.ended && !failed) CircularProgressIndicator(Modifier.align(Alignment.Center).size(44.dp), color = design.accent)
+            val loading = session.isBuffering && !session.ended && !failed
+            val uri = session.item?.uri.orEmpty()
+            val onlineLoading = loading && (uri.startsWith("http") || uri.startsWith("rtsp"))
+            if (loading) MorphingLoader(design.accent, Modifier.align(Alignment.Center).size(52.dp))
 
             if (!failed) ScrubOverlay(session, design)
-            session.hud?.let { h -> if (!session.scrubbing && !failed) HudBubble(h.text, Modifier.align(Alignment.Center).offset(y = (-80).dp)) }
+            session.hud?.let { h -> if (!session.scrubbing && !failed && !onlineLoading) HudBubble(h.text, Modifier.align(Alignment.Center).offset(y = (-80).dp)) }
 
             session.error?.let { msg ->
                 Column(Modifier.align(Alignment.Center).clip(RoundedCornerShape(20.dp)).background(Color(0xCC000000)).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -335,7 +339,7 @@ fun PlayerScreen(
                 }
             }
 
-            if (session.controlsVisible && !failed) {
+            if (session.controlsVisible && !failed && !onlineLoading) {
                 if (session.locked) {
                     Box(Modifier.fillMaxSize()) {
                         CtrlButton(Icons.Rounded.Lock, "Unlock screen", design, Modifier.align(Alignment.CenterEnd).padding(24.dp)) { session.toggleLock(); interaction++ }

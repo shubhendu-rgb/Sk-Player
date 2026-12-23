@@ -60,7 +60,7 @@ fun GlassSurface(
 ) {
     val scheme = MaterialTheme.colorScheme
     var origin by remember { mutableStateOf(Offset.Zero) }
-    val rim = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.42f), Color.White.copy(alpha = 0.08f)))
+    val rim = SpecularRim
     Box(modifier.onGloballyPositioned { origin = it.positionInRoot() }.clip(shape).border(1.dp, rim, shape)) {
         val layer = glass.layer
         if (layer != null && glass.blurDp > 0f) {

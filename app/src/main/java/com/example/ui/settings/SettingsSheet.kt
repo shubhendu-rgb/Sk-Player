@@ -1,5 +1,10 @@
 package com.example.ui.settings
 
+import com.example.ui.common.GlassSlider
+import com.example.ui.common.glassCard
+import com.example.ui.common.bouncy
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.example.ui.common.SquashSwitch
 import android.content.Context
 import android.net.Uri
@@ -397,8 +402,10 @@ private fun sortLabel(s: VideoSort) = when (s) {
 
 @Composable
 private fun CategoryRow(c: Cat, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(MaterialTheme.shapes.large).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().padding(vertical = 4.dp).bouncy(source).glassCard(MaterialTheme.shapes.large, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f))
+            .clickable(source, LocalIndication.current, onClick = onClick).padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(42.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
@@ -446,13 +453,13 @@ private fun SliderRow(title: String, valueText: String, value: Float, range: Clo
             Text(title, Modifier.weight(1f))
             Text(valueText, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Slider(value.coerceIn(range.start, range.endInclusive), onChange, enabled = enabled, valueRange = range)
+        GlassSlider(value.coerceIn(range.start, range.endInclusive), onChange, range, enabled)
     }
 }
 
 @Composable
 private fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).glassCard(MaterialTheme.shapes.medium, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)).padding(horizontal = 12.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f)); SquashSwitch(checked, onChange)
     }
 }
