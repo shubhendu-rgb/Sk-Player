@@ -139,6 +139,7 @@ import com.example.ui.folders.FAV_PATH
 import com.example.ui.folders.FolderSortSheet
 import com.example.ui.tutorial.TutorialOverlay
 import com.example.ui.common.AppBackground
+import com.example.ui.common.GlassLogo
 import com.example.ui.common.GlassPill
 import com.example.ui.common.LocalGlass
 import com.example.ui.common.NavGlass
@@ -461,11 +462,7 @@ private fun GlassHeader(
                         if (folder.canSort) IconButton(onSort, btn) { Icon(Icons.Rounded.Sort, "Sort videos") }
                     }
                     else -> {
-                        // the app logo in glass: the picture under a light sheen and a thin rim
-                        Box(Modifier.padding(start = 4.dp).size(38.dp).clip(CircleShape).border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.10f))), CircleShape)) {
-                            Image(painterResource(R.drawable.sk_player_icon_1781932090269), null, Modifier.fillMaxSize())
-                            Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.35f), Color.Transparent, Color.White.copy(alpha = 0.08f)))))
-                        }
+                        GlassLogo(Modifier.padding(start = 4.dp).size(38.dp))
                         Text(
                             when (tab) { Tab.LOCAL -> "Videos"; Tab.FOLDERS -> "Folders"; Tab.STATUSES -> "Statuses" },
                             Modifier.weight(1f).padding(start = 12.dp), fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1
