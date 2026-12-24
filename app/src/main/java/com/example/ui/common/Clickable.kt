@@ -15,8 +15,6 @@ import androidx.compose.ui.graphics.Shape
  * follow the "Corner radius" setting instead of showing as a sharp rectangle.
  */
 @OptIn(ExperimentalFoundationApi::class)
-fun Modifier.combinedClickableCompat(onClick: (() -> Unit)?, onLongClick: (() -> Unit)?, shape: Shape? = null): Modifier = composed {
-    val source = remember { MutableInteractionSource() }
-    bouncy(source).then(if (shape != null) Modifier.clip(shape) else Modifier)
-        .combinedClickable(source, LocalIndication.current, onClick = { onClick?.invoke() }, onLongClick = onLongClick)
-}
+fun Modifier.combinedClickableCompat(onClick: (() -> Unit)?, onLongClick: (() -> Unit)?, shape: Shape? = null) : Modifier =
+    then(if (shape != null) Modifier.clip(shape) else Modifier)
+        .combinedClickable(onClick = { onClick?.invoke() }, onLongClick = onLongClick)

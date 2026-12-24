@@ -294,7 +294,7 @@ private fun MainScreen(activity: FragmentActivity, graph: AppGraph, vmf: VmFacto
 
     // Live blur of what is under the floating bars: only while Blur > 0, on Android 12+, and not in battery saver.
     val powerSave = rememberPowerSave()
-    val blurLive = settings.navBlur > 0.01f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !powerSave
+    val blurLive = settings.glassTheme && settings.navBlur > 0.01f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !powerSave
     val layer = rememberGraphicsLayer()
     var sourceOrigin by remember { mutableStateOf(Offset.Zero) }
     val navGlass = NavGlass(if (blurLive) layer else null, sourceOrigin, if (blurLive) settings.navBlur * 32f else 0f)

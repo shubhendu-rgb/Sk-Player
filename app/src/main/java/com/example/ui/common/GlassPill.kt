@@ -1,5 +1,6 @@
 package com.example.ui.common
 
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInRoot
@@ -99,11 +100,11 @@ fun GlassPill(
     val scheme = MaterialTheme.colorScheme
     GlassSurface(modifier.height(height), tintAlpha, glass) {
         val rects = remember { mutableStateMapOf<Int, Rect>() }
-        var barOrigin by remember { mutableStateOf(Offset.Zero) }
-        Box(Modifier.matchParentSize().onGloballyPositioned { barOrigin = it.positionInRoot() }) {
-            if (rects[selected] != null) PillGlide(rects, barOrigin, selected, scheme.onSurface.copy(alpha = 0.16f), Modifier.matchParentSize())
+        val bar = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
+        Box(Modifier.matchParentSize()) {
+            if (rects[selected] != null) PillGlide(rects, Offset.Zero, selected, scheme.onSurface.copy(alpha = 0.16f), Modifier.matchParentSize())
         }
-        Row(Modifier.fillMaxSize().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxSize().onPlaced { bar[0] = it }.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             items.forEachIndexed { i, item ->
                 val on = i == selected
                 Box(
@@ -112,7 +113,7 @@ fun GlassPill(
                     contentAlignment = Alignment.Center,
                 ) {
                     Row(
-                        Modifier.onGloballyPositioned { rects[i] = it.boundsInRoot() }.clip(CircleShape)
+                        Modifier.onGloballyPositioned { c -> bar[0]?.takeIf { it.isAttached }?.let { rects[i] = it.localBoundingBoxOf(c) } }.clip(CircleShape)
                             .padding(horizontal = if (showLabels) 14.dp else 20.dp, vertical = if (showLabels) 6.dp else 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {

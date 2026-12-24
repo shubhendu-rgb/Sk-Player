@@ -418,8 +418,9 @@ private fun sortLabel(s: VideoSort) = when (s) {
 private fun CategoryRow(c: Cat, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 4.dp).bouncy(source).glassCard(MaterialTheme.shapes.large, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f))
-            .clickable(source, LocalIndication.current, onClick = onClick).padding(12.dp),
+        Modifier.fillMaxWidth().padding(vertical = 3.dp).bouncy(source).clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh) // solid card: no glass, no rim
+            .clickable(source, LocalIndication.current, onClick = onClick).padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(42.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
